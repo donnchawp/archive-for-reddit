@@ -184,22 +184,29 @@ $mq->add( 't3_mmm', [ 'https://i.redd.it/4.jpg' ] );
 $mq->failed_attempt( (int) $pend[2]->id );
 check( 'one failed attempt keeps the url pending and later slots continue after the highest n', [ 3, 4 ] === array_map( fn( $r ) => (int) $r->n, $mq->pending( 10 ) ) );
 
-// A post deleted in wp-admin must not break the next write that touches its item.
+/** Deletes an item's post the way the plugin can't see: while it was inactive, or straight from the database. */
+function afr_vanish_post( int $post_id ): void {
+	global $wpdb;
+	clean_post_cache( $post_id );
+	$wpdb->delete( $wpdb->posts, [ 'ID' => $post_id ] );
+}
+
+// A post deleted behind the plugin's back must not break the next write that touches its item.
 $u7 = afr_user();
 $a7 = new Archive( $u7 );
 $a7->record_api( afr_item( 'del1' ), 'saved', $run, 0 );
-wp_delete_post( $a7->post_id( 't3_del1' ), true );
+afr_vanish_post( $a7->post_id( 't3_del1' ) );
 $a7->mark_exported( new ExportRef( 't3_del1', 'post', 'upvoted', 'https://www.reddit.com/r/AskIreland/comments/del1/title_del1/' ), '2026-03-05 10:00:00' );
 $pd = afr_post( $u7, 't3_del1' );
-check( 'export mark on an item whose post was deleted recreates the post', $pd && 'Title del1' === $pd->post_title && 'private' === $pd->post_status && (int) $pd->post_author === $u7 && [ 'saved', 'upvoted' ] === afr_terms( $pd->ID, PostTypes::SOURCE ), $pd );
+check( 'export mark on an item whose post vanished recreates the post', $pd && 'Title del1' === $pd->post_title && 'private' === $pd->post_status && (int) $pd->post_author === $u7 && [ 'saved', 'upvoted' ] === afr_terms( $pd->ID, PostTypes::SOURCE ), $pd );
 
 $a7->record_api( afr_item( 'del2' ), 'saved', $run, 0 );
-wp_delete_post( $a7->post_id( 't3_del2' ), true );
+afr_vanish_post( $a7->post_id( 't3_del2' ) );
 $a7->record_api( afr_item( 'del2', [ 'author' => '[deleted]', 'selftext' => '[removed]', 'title' => '' ] ), 'upvoted', $run, 0 );
 $pd2 = afr_post( $u7, 't3_del2' );
-check( 'api tombstone on an item whose post was deleted recreates the post', $pd2 && 'Title del2' === $pd2->post_title && 'Text del2' === $pd2->post_content, $pd2 );
+check( 'api tombstone on an item whose post vanished recreates the post', $pd2 && 'Title del2' === $pd2->post_title && 'Text del2' === $pd2->post_content, $pd2 );
 
 $a7->mark_exported( new ExportRef( 't1_del3', 'comment', 'saved', '' ), '2026-03-05 10:00:00' );
-wp_delete_post( $a7->post_id( 't1_del3' ), true );
+afr_vanish_post( $a7->post_id( 't1_del3' ) );
 $a7->mark_exported( new ExportRef( 't1_del3', 'comment', 'upvoted', '' ), '2026-03-05 10:00:00' );
-check( 'a deleted bare comment with no permalink is recreated titled by its fullname', 't1_del3' === afr_post( $u7, 't1_del3' )->post_title );
+check( 'a vanished bare comment with no permalink is recreated titled by its fullname', 't1_del3' === afr_post( $u7, 't1_del3' )->post_title );

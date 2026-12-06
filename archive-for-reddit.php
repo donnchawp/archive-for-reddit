@@ -35,6 +35,8 @@ if ( ! is_readable( ARCHIVE_FOR_REDDIT_DIR . 'vendor/autoload.php' ) ) {
 }
 require_once ARCHIVE_FOR_REDDIT_DIR . 'vendor/autoload.php';
 
+Plugin::register_hooks();
+
 add_action(
 	'init',
 	function () {

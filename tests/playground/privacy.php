@@ -1,0 +1,150 @@
+<?php
+/**
+ * Privacy and lifecycle checks: only an item's author ever sees it, administrators included; deleting
+ * a user deletes their archive; uninstall keeps archives unless told otherwise.
+ * Required from smoke.php after archive.php (afr_user(), afr_item(), afr_post()). Runs last: the
+ * uninstall check drops the tables.
+ */
+
+use ArchiveForReddit\{Archive, Lifecycle, MediaQueue, Plugin, PostTypes};
+
+require_once ABSPATH . 'wp-admin/includes/admin.php';
+
+/** Post ids of the front-end query a visitor's URL query string would run. */
+function afr_front_ids( array $request ): array {
+	$_SERVER['REQUEST_URI'] = '/?' . http_build_query( $request );
+	$_GET                   = $request;
+	$wp                     = new WP();
+	$wp->parse_request();
+	$_GET = [];
+	return wp_list_pluck( ( new WP_Query( $wp->query_vars ) )->posts, 'ID' );
+}
+
+/** Post ids on the wp-admin Reddit items list, and the HTML of its views and month filter. */
+function afr_admin_list(): array {
+	global $wp_query, $avail_post_stati;
+	$_GET = $_REQUEST = [ 'post_type' => PostTypes::ITEM ];
+	set_current_screen( 'edit-' . PostTypes::ITEM );
+	$avail_post_stati = wp_edit_posts_query();
+	$table = _get_list_table( 'WP_Posts_List_Table', [ 'screen' => 'edit-' . PostTypes::ITEM ] );
+	ob_start();
+	$table->views();
+	$views = ob_get_clean();
+	ob_start();
+	$table->extra_tablenav( 'top' );
+	$months = ob_get_clean();
+	$_GET   = $_REQUEST = [];
+	return [ wp_list_pluck( $wp_query->posts, 'ID' ), $views, $months ];
+}
+
+function afr_media_file( int $user, string $fullname ): string {
+	$dir = wp_upload_dir()['basedir'] . "/archive-for-reddit/$user/$fullname";
+	wp_mkdir_p( $dir );
+	file_put_contents( "$dir/1.jpg", 'jpeg' );
+	return "$dir/1.jpg";
+}
+
+function afr_count( string $table, int $user ): int {
+	global $wpdb;
+	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}afr_$table WHERE user_id = %d", $user ) );
+}
+
+function afr_owned_items( int $user ): int {
+	global $wpdb;
+	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = %s AND post_author = %d", PostTypes::ITEM, $user ) );
+}
+
+$run = '2026-03-01 12:00:00';
+
+// Owner A: a plain subscriber granted the capability. B: an administrator with an item of her own.
+$owner = afr_user();
+( new WP_User( $owner ) )->add_cap( Plugin::CAP );
+$admin = afr_user();
+( new WP_User( $admin ) )->set_role( 'administrator' );
+$editor = afr_user();
+( new WP_User( $editor ) )->set_role( 'editor' );
+
+$archive = new Archive( $owner );
+$archive->record_api( afr_item( 'pva', [ 'title' => 'Secret pva title', 'subreddit' => 'OwnerOnlySub' ] ), 'saved', '2019-05-01 12:00:00', 0 );
+$archive->record_api( afr_item( 'pvb' ), 'saved', $run, 1 );
+$archive->record_api( afr_item( 'pvc' ), 'saved', $run, 2 );
+$item = afr_post( $owner, 't3_pva' );
+( new Archive( $admin ) )->record_api( afr_item( 'pvz' ), 'saved', $run, 0 );
+$admin_item = afr_post( $admin, 't3_pvz' );
+
+check( 'the owner can read and edit her own item', user_can( $owner, 'read_post', $item->ID ) && user_can( $owner, 'edit_post', $item->ID ) );
+check( 'admin B can\'t read_post, edit_post or delete_post A\'s item', ! user_can( $admin, 'read_post', $item->ID ) && ! user_can( $admin, 'edit_post', $item->ID ) && ! user_can( $admin, 'delete_post', $item->ID ) );
+( new WP_User( $owner ) )->remove_cap( Plugin::CAP );
+check( 'the owner can\'t read her items once the capability is taken away', ! user_can( $owner, 'read_post', $item->ID ) );
+( new WP_User( $owner ) )->add_cap( Plugin::CAP );
+
+$type = get_post_type_object( PostTypes::ITEM );
+check( 'an editor without the capability can\'t reach the Reddit items screen; the owner and admin can', ! user_can( $editor, $type->cap->edit_posts ) && user_can( $owner, $type->cap->edit_posts ) && user_can( $admin, $type->cap->edit_posts ) );
+$sub_tax = get_taxonomy( PostTypes::SUBREDDIT );
+check( 'admin B can\'t list or search subreddit terms (they name what other users archived)', ! user_can( $admin, $sub_tax->cap->manage_terms ) && ! user_can( $admin, $sub_tax->cap->assign_terms ) );
+
+wp_set_current_user( $admin );
+[ $listed, $views, $months ] = afr_admin_list();
+check( 'admin B\'s wp-admin list of reddit_item shows none of A\'s items', [ $admin_item->ID ] === $listed, $listed );
+check( 'admin B\'s list views count only her own items', str_contains( $views, '(1)' ) && ! preg_match( '/\((?!1\))\d+\)/', $views ), wp_strip_all_tags( $views ) );
+check( 'admin B\'s month filter lists only months of her own items', ! str_contains( $months, 'May 2019' ) && str_contains( $months, 'March 2026' ), wp_strip_all_tags( $months ) );
+$asked = new WP_Query( [ 'post_type' => PostTypes::ITEM, 'author' => $owner, 'post_status' => 'any', 'posts_per_page' => -1 ] );
+check( 'a reddit_item query for A\'s items run as admin B finds nothing', 0 === $asked->found_posts );
+
+$front = afr_front_ids( [ 'p' => $item->ID, 'post_type' => PostTypes::ITEM ] );
+$found = afr_front_ids( [ 's' => 'Secret pva title' ] );
+wp_set_current_user( 0 );
+$front_out = afr_front_ids( [ 'p' => $item->ID ] );
+$found_out = afr_front_ids( [ 's' => 'Secret pva title' ] );
+check( 'front-end ?p=<id> and ?s=<title> show nothing', [] === $front && [] === $found && [] === $front_out && [] === $found_out, [ $front, $found, $front_out, $found_out ] );
+
+wp_set_current_user( $admin );
+$routes = implode( ' ', array_keys( rest_get_server()->get_routes() ) );
+$direct = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/posts/' . $item->ID ) );
+$search_req = new WP_REST_Request( 'GET', '/wp/v2/search' );
+$search_req->set_query_params( [ 'search' => 'Secret pva title' ] );
+$search = rest_do_request( $search_req );
+check( 'item is not in the REST API', ! str_contains( $routes, 'reddit' ) && 404 === $direct->get_status() && [] === $search->get_data(), [ $direct->get_status(), $search->get_data() ] );
+$subtypes = wp_sitemaps_get_server()->registry->get_provider( 'posts' )->get_object_subtypes();
+check( 'item is not in the posts sitemap provider', ! isset( $subtypes[ PostTypes::ITEM ] ), array_keys( $subtypes ) );
+wp_set_current_user( 0 );
+
+// Deleting one item in wp-admin drops what the archive kept about it.
+$mq = new MediaQueue( $owner );
+$mq->add( 't3_pvb', [ 'https://i.redd.it/pvb.jpg' ] );
+$mq->add( 't3_pvc', [ 'https://i.redd.it/pvc.jpg' ] );
+$pvb_file = afr_media_file( $owner, 't3_pvb' );
+$pvc_file = afr_media_file( $owner, 't3_pvc' );
+wp_delete_post( $archive->post_id( 't3_pvb' ), true );
+global $wpdb;
+$pvb_rows = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}afr_items WHERE user_id = %d AND fullname = 't3_pvb'", $owner ) )
+	+ (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}afr_media WHERE user_id = %d AND fullname = 't3_pvb'", $owner ) );
+check( 'deleting one item removes its bookkeeping and media rows and its images, and nothing else', 0 === $pvb_rows && ! file_exists( $pvb_file ) && file_exists( $pvc_file ) && 2 === afr_count( 'items', $owner ) && 1 === afr_count( 'media', $owner ), [ $pvb_rows, afr_count( 'items', $owner ) ] );
+
+// Deleting A and attributing her content to B.
+$archive->set_listing_complete( 'saved', true );
+$wpdb->insert( "{$wpdb->prefix}afr_imports", [ 'user_id' => $owner, 'hash' => 'h1', 'imported_at' => $run ] );
+$owner_dir = wp_upload_dir()['basedir'] . "/archive-for-reddit/$owner";
+$admin_dir = dirname( afr_media_file( $admin, 't3_pvz' ) );
+wp_delete_user( $owner, $admin );
+$left = afr_count( 'items', $owner ) + afr_count( 'media', $owner ) + afr_count( 'listing_state', $owner ) + afr_count( 'imports', $owner );
+check(
+	'deleting A with reassign to B deletes A\'s items instead of reassigning them',
+	1 === afr_owned_items( $admin ) && 0 === afr_owned_items( $owner ) && 0 === $left && ! file_exists( $owner_dir ) && is_dir( $admin_dir ) && 1 === afr_count( 'items', $admin ),
+	[ afr_owned_items( $admin ), $left, file_exists( $owner_dir ) ]
+);
+
+// Uninstall, both ways. Last: it drops the tables.
+delete_option( Plugin::OPTION_REMOVE_ON_UNINSTALL );
+Lifecycle::uninstall();
+$kept = 1 === afr_owned_items( $admin ) && 1 === afr_count( 'items', $admin ) && is_dir( $admin_dir );
+update_option( Plugin::OPTION_REMOVE_ON_UNINSTALL, 1 );
+Lifecycle::uninstall();
+$tables = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix . 'afr_' ) . '%' ) );
+$terms  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->term_taxonomy WHERE taxonomy LIKE 'reddit\\_%'" );
+check(
+	'uninstall keeps archives unless remove-on-uninstall is set',
+	$kept && 0 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = %s", PostTypes::ITEM ) ) && [] === $tables && 0 === $terms
+		&& ! file_exists( wp_upload_dir()['basedir'] . '/archive-for-reddit' ) && false === get_option( Plugin::OPTION_REMOVE_ON_UNINSTALL ) && ! get_role( 'administrator' )->has_cap( Plugin::CAP ),
+	[ $kept, $tables, $terms ]
+);

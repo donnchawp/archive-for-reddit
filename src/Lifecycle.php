@@ -1,0 +1,125 @@
+<?php
+namespace ArchiveForReddit;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Archives end with their owner: deleting a user deletes their archive whatever the "attribute
+ * content to" choice, so it's never handed to someone else. Deleting one item drops its bookkeeping
+ * and images. Uninstalling keeps everything unless the site asked for its data to go too.
+ */
+class Lifecycle {
+	const TABLES = array( 'items', 'media', 'listing_state', 'imports' );
+
+	public static function register(): void {
+		// Both fire before core reassigns the user's posts (wp_delete_user, remove_user_from_blog),
+		// and wpmu_delete_user removes the user from each of their sites first.
+		add_action( 'delete_user', array( self::class, 'delete_user_archive' ) );
+		add_action( 'remove_user_from_blog', array( self::class, 'delete_user_archive' ) );
+		add_action( 'before_delete_post', array( self::class, 'forget_item' ), 10, 2 );
+	}
+
+	/** The user's items, bookkeeping, media rows and image files on the current site. */
+	public static function delete_user_archive( int $user_id ): void {
+		global $wpdb;
+		if ( $user_id <= 0 ) {
+			return;
+		}
+		self::delete_posts(
+			$wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_type = %s AND post_author = %d", PostTypes::ITEM, $user_id ) )
+		);
+		foreach ( self::TABLES as $table ) {
+			$wpdb->delete( Storage::table( $table ), array( 'user_id' => $user_id ) );
+		}
+		self::delete_dir( MediaQueue::root() . '/' . $user_id );
+	}
+
+	/** When an item's post is deleted, its bookkeeping row, media rows and images go with it. */
+	public static function forget_item( int $post_id, ?\WP_Post $post = null ): void {
+		global $wpdb;
+		$post = $post ?? get_post( $post_id );
+		if ( ! $post || PostTypes::ITEM !== $post->post_type ) {
+			return;
+		}
+		$user_id  = (int) $post->post_author;
+		$items    = Storage::table( 'items' );
+		$fullname = $wpdb->get_var( $wpdb->prepare( "SELECT fullname FROM $items WHERE user_id = %d AND post_id = %d", $user_id, $post_id ) );
+		if ( null === $fullname ) {
+			return;
+		}
+		$wpdb->delete( $items, array( 'user_id' => $user_id, 'fullname' => $fullname ) );
+		$wpdb->delete( Storage::table( 'media' ), array( 'user_id' => $user_id, 'fullname' => $fullname ) );
+		// The fullname names a folder: only a well-formed one is trusted with a delete.
+		if ( preg_match( '/^t[13]_[a-z0-9]+$/', $fullname ) ) {
+			self::delete_dir( MediaQueue::root() . "/$user_id/$fullname" );
+		}
+	}
+
+	/** Run from uninstall.php for each site. Removes everything only when the site setting says so. */
+	public static function uninstall(): void {
+		global $wpdb;
+		if ( ! get_option( Plugin::OPTION_REMOVE_ON_UNINSTALL ) ) {
+			return;
+		}
+		self::delete_posts( $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_type = %s", PostTypes::ITEM ) ) );
+
+		$taxonomies = array( PostTypes::SUBREDDIT, PostTypes::SOURCE, PostTypes::KIND );
+		$in         = implode( ',', array_fill( 0, count( $taxonomies ), '%s' ) );
+		$terms      = $wpdb->get_results( $wpdb->prepare( "SELECT term_id, term_taxonomy_id FROM $wpdb->term_taxonomy WHERE taxonomy IN ($in)", ...$taxonomies ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		foreach ( array_chunk( $terms, 500 ) as $chunk ) {
+			$term_ids = implode( ',', array_map( 'intval', wp_list_pluck( $chunk, 'term_id' ) ) );
+			$tt_ids   = implode( ',', array_map( 'intval', wp_list_pluck( $chunk, 'term_taxonomy_id' ) ) );
+			$wpdb->query( "DELETE FROM $wpdb->term_relationships WHERE term_taxonomy_id IN ($tt_ids)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "DELETE FROM $wpdb->term_taxonomy WHERE term_taxonomy_id IN ($tt_ids)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "DELETE FROM $wpdb->termmeta WHERE term_id IN ($term_ids)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "DELETE FROM $wpdb->terms WHERE term_id IN ($term_ids)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+		foreach ( $taxonomies as $taxonomy ) {
+			clean_taxonomy_cache( $taxonomy );
+		}
+
+		foreach ( self::TABLES as $table ) {
+			$wpdb->query( 'DROP TABLE IF EXISTS ' . Storage::table( $table ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		}
+		self::delete_dir( MediaQueue::root() );
+		foreach ( wp_roles()->role_objects as $role ) {
+			$role->remove_cap( Plugin::CAP );
+		}
+		delete_option( Storage::VERSION_OPTION );
+		delete_option( Plugin::OPTION_REMOVE_ON_UNINSTALL );
+	}
+
+	/** Deletes posts with their meta and item terms in bulk: an archive can hold tens of thousands. */
+	private static function delete_posts( array $ids ): void {
+		global $wpdb;
+		$taxonomies = "'" . implode( "','", array( PostTypes::SUBREDDIT, PostTypes::SOURCE, PostTypes::KIND ) ) . "'";
+		foreach ( array_chunk( array_map( 'intval', $ids ), 500 ) as $chunk ) {
+			// Before the rows go: clean_post_cache() needs to find the post.
+			array_map( 'clean_post_cache', $chunk );
+			$in = implode( ',', $chunk );
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- integers and constants only.
+			$wpdb->query( "DELETE tr FROM $wpdb->term_relationships tr JOIN $wpdb->term_taxonomy tt ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tt.taxonomy IN ($taxonomies) AND tr.object_id IN ($in)" );
+			$wpdb->query( "DELETE FROM $wpdb->postmeta WHERE post_id IN ($in)" );
+			$wpdb->query( "DELETE FROM $wpdb->posts WHERE ID IN ($in)" );
+			// phpcs:enable
+		}
+	}
+
+	/** Removes a folder and everything in it, without following links out of it. */
+	private static function delete_dir( string $dir ): void {
+		if ( ! is_dir( $dir ) || is_link( $dir ) ) {
+			return;
+		}
+		$inside = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS ), \RecursiveIteratorIterator::CHILD_FIRST, \RecursiveIteratorIterator::CATCH_GET_CHILD );
+		foreach ( $inside as $file ) {
+			if ( $file->isDir() && ! $file->isLink() ) {
+				@rmdir( $file->getPathname() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- a folder left non-empty stays.
+			} else {
+				wp_delete_file( $file->getPathname() );
+			}
+		}
+		@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+	}
+}

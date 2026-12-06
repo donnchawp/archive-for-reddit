@@ -12,6 +12,11 @@ class MediaQueue {
 	private int $user_id;
 	private \wpdb $db;
 
+	/** Where images live: <root>/<user_id>/<fullname>/<n>.<ext>. */
+	public static function root(): string {
+		return wp_upload_dir( null, false )['basedir'] . '/archive-for-reddit';
+	}
+
 	public function __construct( int $user_id ) {
 		global $wpdb;
 		$this->user_id = $user_id;

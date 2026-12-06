@@ -31,6 +31,23 @@ class PostTypes {
 				'rewrite'             => false,
 				'query_var'           => false,
 				'can_export'          => false,
+				// The screens need the plugin's capability. Nobody creates items by hand, or edits,
+				// publishes or reads other people's; Privacy narrows the rest to the item's author.
+				'capability_type'     => 'post',
+				'map_meta_cap'        => true,
+				'capabilities'        => array(
+					'edit_posts'             => Plugin::CAP,
+					'edit_private_posts'     => Plugin::CAP,
+					'edit_published_posts'   => Plugin::CAP,
+					'delete_posts'           => Plugin::CAP,
+					'delete_private_posts'   => Plugin::CAP,
+					'delete_published_posts' => Plugin::CAP,
+					'create_posts'           => 'do_not_allow',
+					'publish_posts'          => 'do_not_allow',
+					'edit_others_posts'      => 'do_not_allow',
+					'delete_others_posts'    => 'do_not_allow',
+					'read_private_posts'     => 'do_not_allow',
+				),
 				'supports'            => array( 'title', 'editor', 'author' ),
 				'taxonomies'          => array( self::SUBREDDIT, self::SOURCE, self::KIND ),
 			)
@@ -49,8 +66,16 @@ class PostTypes {
 					'label'              => $label,
 					'public'             => false,
 					'publicly_queryable' => false,
-					'show_ui'            => true,
+					// Terms are shared by every user's items: their names would tell one user what
+					// another archived, so there's no term screen, meta box or tag search.
+					'show_ui'            => false,
 					'show_in_nav_menus'  => false,
+					'capabilities'       => array(
+						'manage_terms' => 'do_not_allow',
+						'edit_terms'   => 'do_not_allow',
+						'delete_terms' => 'do_not_allow',
+						'assign_terms' => 'do_not_allow',
+					),
 					'show_in_rest'       => false,
 					'hierarchical'       => false,
 					'rewrite'            => false,

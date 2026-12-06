@@ -10,6 +10,7 @@ try {
 	check( 'plugin active and App loads', class_exists( App::class ) );
 	check( 'administrators get use_reddit_archive on activation', (bool) get_role( 'administrator' )->has_cap( Plugin::CAP ) );
 	require __DIR__ . '/archive.php';
+	require __DIR__ . '/privacy.php';
 } catch ( Throwable $e ) {
 	$out[] = 'FAIL exception: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine();
 }
