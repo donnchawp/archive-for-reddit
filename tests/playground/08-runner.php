@@ -404,6 +404,36 @@ check(
 );
 $fake->remove();
 
+// The same delete really made by another process (wp-admin): it removes the rows and clears the archive, but it can't
+// clear this process's cached copy of the user.
+$gone = afr_runner_user();
+$fake = fake_reddit( [
+	AFR_TOKEN                            => afr_token_route(),
+	'oauth.reddit.com/user/spez/upvoted' => function () use ( $gone ) {
+		global $wpdb;
+		Lifecycle::delete_user_archive( $gone );
+		$wpdb->delete( $wpdb->usermeta, [ 'user_id' => $gone ] );
+		$wpdb->delete( $wpdb->users, [ 'ID' => $gone ] );
+		return afr_page( [ 'gone' ], null, [ 'gone' => 1 ] );
+	},
+	'oauth.reddit.com/user/spez/saved'   => afr_page( [ 'gone2' ], null ),
+	'i.redd.it/gone.jpg'                 => [ 200, $jpeg, [ 'Content-Type' => 'image/jpeg' ] ],
+] );
+Runner::run_user( $gone, 50 );
+$gone_left = [
+	'posts'  => afr_owned_items( $gone ),
+	'items'  => afr_count( 'items', $gone ),
+	'media'  => afr_count( 'media', $gone ),
+	'state'  => afr_count( 'listing_state', $gone ),
+	'folder' => file_exists( MediaQueue::root() . "/$gone" ),
+];
+check(
+	'a user deleted by another process while their run is in progress leaves no posts, rows or image folder behind',
+	[ 'posts' => 0, 'items' => 0, 'media' => 0, 'state' => 0, 'folder' => false ] === $gone_left,
+	[ $gone_left, array_column( $fake->requests, 'route' ) ]
+);
+$fake->remove();
+
 // A job that throws (here: WordPress refusing to save a post) is an error like any other, not the end of the run.
 $boom = afr_runner_user();
 ( new MediaQueue( $boom ) )->add( 't3_boomimg', [ 'https://i.redd.it/boomimg.jpg' ] );

@@ -218,7 +218,10 @@ class Runner {
 
 	/** Writes last_sync and last_error onto the stored account, which may have changed since the run began. */
 	private static function record( int $user_id, ?string $synced_gmt, array $errors ): bool {
-		if ( ! get_userdata( $user_id ) ) {
+		global $wpdb;
+		// Asked of the database, not get_userdata(): a delete from wp-admin runs in another process and can't clear
+		// this process's cached copy of the user.
+		if ( ! $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM $wpdb->users WHERE ID = %d", $user_id ) ) ) {
 			return false;
 		}
 		$account = Account::get( $user_id );
