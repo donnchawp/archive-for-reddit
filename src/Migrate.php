@@ -62,7 +62,7 @@ class Migrate {
 		try {
 			return ( new self( $user_id, $data_dir ) )->migrate( $db, $progress );
 		} catch ( \PDOException $e ) {
-			throw new \RuntimeException( 'Cannot read ' . $db_file . ': ' . $e->getMessage() . self::COPY_HINT, 0, $e );
+			throw new \RuntimeException( 'Cannot read ' . $db_file . ': ' . $e->getMessage(), 0, $e );
 		} finally {
 			Runner::release( $user_id, $lock );
 		}
@@ -80,10 +80,16 @@ class Migrate {
 	/** Read-only, so nothing in the prototype's folder is written to (a WAL database may still need its lock files). */
 	private static function open( string $db_file ): \PDO {
 		// PHP 8.4 moved the driver's constants to Pdo\Sqlite and deprecates the old ones.
-		$sqlite = class_exists( 'Pdo\Sqlite' ) ? 'Pdo\Sqlite' : 'PDO';
-		$attr   = class_exists( 'Pdo\Sqlite' ) ? constant( 'Pdo\Sqlite::ATTR_OPEN_FLAGS' ) : constant( 'PDO::SQLITE_ATTR_OPEN_FLAGS' );
+		// The names differ, not just the class: PDO::SQLITE_ATTR_OPEN_FLAGS and PDO::SQLITE_OPEN_READONLY before.
+		if ( class_exists( 'Pdo\Sqlite' ) ) {
+			$attr     = constant( 'Pdo\Sqlite::ATTR_OPEN_FLAGS' );
+			$readonly = constant( 'Pdo\Sqlite::OPEN_READONLY' );
+		} else {
+			$attr     = constant( 'PDO::SQLITE_ATTR_OPEN_FLAGS' );
+			$readonly = constant( 'PDO::SQLITE_OPEN_READONLY' );
+		}
 		try {
-			$db = new \PDO( 'sqlite:' . $db_file, null, null, array( \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, $attr => constant( "$sqlite::OPEN_READONLY" ) ) );
+			$db = new \PDO( 'sqlite:' . $db_file, null, null, array( \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, $attr => $readonly ) );
 			$db->query( 'SELECT 1 FROM items LIMIT 1' )->closeCursor();
 			return $db;
 		} catch ( \PDOException $e ) {
