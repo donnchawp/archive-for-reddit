@@ -44,7 +44,7 @@ wp_app_enqueue_script( 'afr-viewer', plugins_url( 'assets/viewer.js', ARCHIVE_FO
 	<div class="afr">
 		<div class="afr-layout">
 			<aside class="afr-side">
-				<h1><?php esc_html_e( 'Reddit archive', 'archive-for-reddit' ); ?></h1>
+				<h1><a class="afr-home" href="<?php echo esc_url( App::url() ); ?>"><?php esc_html_e( 'Reddit archive', 'archive-for-reddit' ); ?></a></h1>
 				<form class="afr-search" method="get" action="<?php echo esc_url( App::url() ); ?>" role="search">
 					<?php // Changing q goes back to page 1, so pg is never among these. ?>
 					<?php foreach ( $state->with( array( 'q' => '' ) )->to_query() as $name => $value ) : ?>
@@ -52,6 +52,8 @@ wp_app_enqueue_script( 'afr-viewer', plugins_url( 'assets/viewer.js', ARCHIVE_FO
 					<?php endforeach; ?>
 					<label class="afr-sr" for="afr-q"><?php esc_html_e( 'Search titles and text', 'archive-for-reddit' ); ?></label>
 					<input type="search" id="afr-q" name="q" value="<?php echo esc_attr( $state->q ); ?>" placeholder="<?php esc_attr_e( 'Search titles and text…', 'archive-for-reddit' ); ?>" autocomplete="off">
+					<?php // A link, so it works without the script; the script shows it while there's text and clears in place. ?>
+					<a class="afr-clear" href="<?php echo $link( array( 'q' => '', 'pg' => 1 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $link() escapes. ?>" aria-label="<?php esc_attr_e( 'Clear search', 'archive-for-reddit' ); ?>"<?php echo '' === $state->q ? ' hidden' : ''; ?>>&times;</a>
 				</form>
 				<?php include __DIR__ . '/parts/facets.php'; ?>
 				<p class="afr-settings"><a href="<?php echo esc_url( Settings::url() ); ?>"><?php esc_html_e( 'Settings', 'archive-for-reddit' ); ?></a></p>

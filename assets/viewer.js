@@ -79,10 +79,38 @@
 					}
 				} );
 		};
-		search.addEventListener( 'input', function () {
+		var update = typeof window.fetch === 'function' ? refresh : submit;
+		var clear = search.form.querySelector( '.afr-clear' );
+		var showClear = function () {
+			if ( clear ) {
+				clear.hidden = '' === search.value;
+			}
+		};
+		// The × link and Escape empty the box and show everything at once, keeping the other filters.
+		var reset = function () {
 			clearTimeout( typing );
-			typing = setTimeout( typeof window.fetch === 'function' ? refresh : submit, SEARCH_DELAY );
+			search.value = '';
+			showClear();
+			search.focus( { preventScroll: true } );
+			update();
+		};
+		search.addEventListener( 'input', function () {
+			showClear();
+			clearTimeout( typing );
+			typing = setTimeout( update, SEARCH_DELAY );
 		} );
+		search.addEventListener( 'keydown', function ( e ) {
+			if ( 'Escape' === e.key && '' !== search.value ) {
+				e.preventDefault();
+				reset();
+			}
+		} );
+		if ( clear ) {
+			clear.addEventListener( 'click', function ( e ) {
+				e.preventDefault();
+				reset();
+			} );
+		}
 		try {
 			if ( sessionStorage.getItem( RESTORE_FOCUS ) ) {
 				sessionStorage.removeItem( RESTORE_FOCUS );

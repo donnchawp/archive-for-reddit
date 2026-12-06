@@ -242,6 +242,25 @@ check( 'an outside link cannot break out of its attribute', str_contains( $evil_
 $vz = afr_viewer_user();
 check( 'an empty archive says so', str_contains( afr_view( $vz ), 'Nothing archived yet' ) );
 check( 'no match offers to clear the filters', str_contains( afr_view( $ve, [ 'q' => 'zzzznothing' ] ), 'Nothing matches' ) );
+// Getting back to the start, and out of a search, without editing the box.
+$filtered = afr_view( $vz, [ 'q' => 'kittens', 'sub' => 'cats', 'view' => 'gallery' ] );
+check(
+	'the heading links to the archive with no search or filters',
+	1 === preg_match( '#<h1[^>]*>\s*<a [^>]*href="' . preg_quote( esc_url( ArchiveForReddit\App::url() ), '#' ) . '"#', $filtered ),
+	substr( $filtered, (int) strpos( $filtered, '<h1' ), 200 )
+);
+/** The clear-search link's tag on a viewer page, or ''. */
+function afr_clear_tag( string $html ): string {
+	return preg_match( '#<a\b[^>]*\bclass="afr-clear"[^>]*>#', $html, $m ) ? $m[0] : '';
+}
+$clear = afr_clear_tag( $filtered );
+parse_str( (string) wp_parse_url( html_entity_decode( preg_match( '#href="([^"]*)"#', $clear, $m ) ? $m[1] : '' ), PHP_URL_QUERY ), $cleared );
+$idle  = afr_clear_tag( afr_view( $vz, [ 'sub' => 'cats' ] ) );
+check(
+	'clearing a search keeps the other filters, and the clear link is hidden when nothing is searched',
+	'' !== $clear && ! str_contains( $clear, ' hidden' ) && [ 'sub' => 'cats', 'view' => 'gallery' ] == $cleared && str_contains( $idle, ' hidden' ),
+	[ $clear, $cleared, $idle ]
+);
 // What the templates write: the page's own markup, not what WordPress adds to the head and footer.
 $evil_page = substr( $evil_html, (int) strpos( $evil_html, '<div class="afr">' ), (int) strpos( $evil_html, '</dialog>' ) - (int) strpos( $evil_html, '<div class="afr">' ) );
 $inline    = '/<style|<script|\son[a-z]+="|\sstyle="/i';
