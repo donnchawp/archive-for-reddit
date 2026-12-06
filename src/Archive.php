@@ -78,23 +78,13 @@ class Archive {
 		if ( $row ) {
 			if ( null === $row->{"{$ref->source}_exported"} ) {
 				$row = $this->update_row( $row, array( "{$ref->source}_exported" => $imported_gmt ) );
-				$this->write( $row, null );
+				$this->write( $row, null, self::bare_details( $ref ) );
 			}
 			return false;
 		}
 
-		$row   = $this->insert_row( $ref->fullname, array( "{$ref->source}_exported" => $imported_gmt ) );
-		$guess = Links::from_permalink( $ref->permalink, $ref->kind );
-		$this->write(
-			$row,
-			null,
-			array(
-				'title'     => '' !== $guess['title'] ? $guess['title'] : $ref->fullname,
-				'subreddit' => $guess['subreddit'],
-				'kind'      => $ref->kind,
-				'permalink' => $ref->permalink,
-			)
-		);
+		$row = $this->insert_row( $ref->fullname, array( "{$ref->source}_exported" => $imported_gmt ) );
+		$this->write( $row, null, self::bare_details( $ref ) );
 		return true;
 	}
 
@@ -180,6 +170,17 @@ class Archive {
 		return $imported_upvote_images && null !== $row->upvoted_exported;
 	}
 
+	/** @return array{title:string,subreddit:string,kind:string,permalink:string} */
+	private static function bare_details( ExportRef $ref ): array {
+		$guess = Links::from_permalink( $ref->permalink, $ref->kind );
+		return array(
+			'title'     => '' !== $guess['title'] ? $guess['title'] : $ref->fullname,
+			'subreddit' => $guess['subreddit'],
+			'kind'      => $ref->kind,
+			'permalink' => $ref->permalink,
+		);
+	}
+
 	private static function check_source( string $source ): void {
 		if ( ! in_array( $source, self::SOURCES, true ) ) {
 			throw new \InvalidArgumentException( 'Unknown source: ' . $source );
@@ -222,6 +223,21 @@ class Archive {
 	 */
 	private function write( object $row, ?Item $item, array $bare = array() ): void {
 		$existing = $row->post_id ? get_post( (int) $row->post_id ) : null;
+		if ( ! $existing && ! $item ) {
+			// The post was deleted behind our back: rebuild it from what the row remembers.
+			$raw = $row->raw_json ? json_decode( $row->raw_json, true ) : null;
+			if ( is_array( $raw ) && isset( $raw['name'] ) ) {
+				$item = Item::from_child( array( 'kind' => str_starts_with( $row->fullname, 't1_' ) ? 't1' : 't3', 'data' => $raw ) );
+			} elseif ( ! $bare ) {
+				$kind = str_starts_with( $row->fullname, 't1_' ) ? 'comment' : 'post';
+				$bare = array(
+					'title'     => $row->fullname,
+					'subreddit' => '',
+					'kind'      => $kind,
+					'permalink' => 'post' === $kind ? 'https://www.reddit.com/comments/' . substr( $row->fullname, 3 ) . '/' : '',
+				);
+			}
+		}
 		$created  = $item ? $item->created_utc : null;
 		if ( ! $item && $existing ) {
 			$stored  = get_post_meta( $existing->ID, '_afr_created_utc', true );
