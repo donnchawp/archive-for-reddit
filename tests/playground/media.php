@@ -46,7 +46,7 @@ $file   = afr_media_dir( $m1 ) . '/t3_abc/1.jpg';
 check(
 	'downloads to <user>/<fullname>/<n>.jpg and marks done',
 	'done' === $row->status && "$m1/t3_abc/1.jpg" === $row->local_path && $jpeg === (string) @file_get_contents( $file )
-		&& [ 'index.php' ] !== [] && [] === glob( afr_media_dir( $m1 ) . '/t3_abc/.part-*' ) && $result->finished && 1 === $result->done
+		&& [] === glob( afr_media_dir( $m1 ) . '/t3_abc/.part-*' ) && $result->finished && 1 === $result->done
 		&& is_file( "$protect/.htaccess" ) && is_file( "$protect/index.php" ),
 	[ $row, $result ]
 );
