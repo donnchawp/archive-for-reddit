@@ -71,6 +71,7 @@ class Callback {
 		} catch ( RedditError $e ) {
 			return self::fail( $user_id, $e->getMessage() );
 		}
+		Runner::schedule( $user_id );
 		return '';
 	}
 

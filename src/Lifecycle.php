@@ -30,12 +30,14 @@ class Lifecycle {
 		add_action( 'before_delete_post', array( self::class, 'forget_item' ), 10, 2 );
 	}
 
-	/** The user's items, bookkeeping, media rows and image files on the current site. */
+	/** The user's items, bookkeeping, media rows, image files and scheduled runs on the current site. */
 	public static function delete_user_archive( int $user_id ): void {
 		global $wpdb;
 		if ( $user_id <= 0 ) {
 			return;
 		}
+		self::clear_user_schedule( $user_id );
+		Runner::forget_lock( $user_id );
 		self::delete_posts(
 			$wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_type = %s AND post_author = %d", PostTypes::ITEM, $user_id ) )
 		);
@@ -46,6 +48,18 @@ class Lifecycle {
 		foreach ( self::ARCHIVE_USER_META_KEYS as $key ) {
 			delete_user_meta( $user_id, $key );
 		}
+	}
+
+	/** Cancels the user's cron events (a run in progress finishes; nothing new starts). */
+	public static function clear_user_schedule( int $user_id ): void {
+		if ( $user_id > 0 ) {
+			wp_clear_scheduled_hook( Runner::HOOK, array( $user_id ) );
+		}
+	}
+
+	/** Cancels every user's cron events on this site: the plugin's cron callbacks are going away. */
+	public static function clear_all_schedules(): void {
+		wp_unschedule_hook( Runner::HOOK );
 	}
 
 	/** The user's Reddit login, login attempt, cached access token and rate-limit mark. */
@@ -85,6 +99,10 @@ class Lifecycle {
 	/** Run from uninstall.php for each site. Removes everything only when the site setting says so. */
 	public static function uninstall(): void {
 		global $wpdb;
+		// Whatever the data setting says, the plugin's cron events and run locks have no use without it.
+		self::clear_all_schedules();
+		$wpdb->query( $wpdb->prepare( "DELETE FROM $wpdb->options WHERE option_name LIKE %s", $wpdb->esc_like( Runner::LOCK_PREFIX ) . '%' ) );
+		wp_cache_delete( 'notoptions', 'options' );
 		if ( ! get_option( Plugin::OPTION_REMOVE_ON_UNINSTALL ) ) {
 			return;
 		}

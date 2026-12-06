@@ -46,3 +46,4 @@ add_action(
 );
 
 register_activation_hook( ARCHIVE_FOR_REDDIT_FILE, [ Plugin::class, 'activate' ] );
+register_deactivation_hook( ARCHIVE_FOR_REDDIT_FILE, [ Plugin::class, 'deactivate' ] );

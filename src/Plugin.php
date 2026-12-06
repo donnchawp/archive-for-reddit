@@ -16,6 +16,10 @@ class Plugin {
 		Privacy::register();
 		Lifecycle::register();
 		Settings::register();
+		Runner::register();
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			\WP_CLI::add_command( 'archive-for-reddit', Cli::class );
+		}
 	}
 
 	public static function activate(): void {
@@ -25,5 +29,10 @@ class Plugin {
 		}
 		Storage::install();
 		Uploads::protect();
+	}
+
+	/** Stops every user's scheduled runs; they are queued again when a user connects or imports. */
+	public static function deactivate(): void {
+		Lifecycle::clear_all_schedules();
 	}
 }

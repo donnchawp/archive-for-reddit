@@ -13,7 +13,7 @@ class Settings {
 	const PAGE = 'reddit-archive';
 
 	/** Notices the page can be redirected back with, and their text. */
-	private static function notices(): array {
+	public static function notices(): array {
 		return array(
 			'saved'        => __( 'Settings saved.', 'archive-for-reddit' ),
 			'connected'    => __( 'Connected to Reddit.', 'archive-for-reddit' ),
@@ -115,6 +115,7 @@ class Settings {
 		$account->save();
 		delete_transient( Account::token_transient( $user_id ) );
 		delete_transient( Callback::transient( $user_id ) );
+		Lifecycle::clear_user_schedule( $user_id );
 	}
 
 	/**
@@ -154,7 +155,11 @@ class Settings {
 		if ( Jobs\Import::imported( $user_id, $hash ) ) {
 			return 'import_known';
 		}
-		return false === Jobs\Import::queue( $user_id, $path ) ? 'import_failed' : 'import_queued';
+		if ( false === Jobs\Import::queue( $user_id, $path ) ) {
+			return 'import_failed';
+		}
+		Runner::schedule( $user_id );
+		return 'import_queued';
 	}
 
 	/* admin-post handlers. */

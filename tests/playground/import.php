@@ -72,6 +72,19 @@ check(
 	[ $res, afr_import_rows( $i1 ) ]
 );
 
+// a link in the imports folder is queued as the file it points to
+$ls    = afr_user();
+$real  = Import::queue( $ls, afr_export_zip() );
+$link  = dirname( $real ) . '/link.zip';
+symlink( $real, $link );
+$queued = Import::queue( $ls, $link );
+check(
+	'queueing a symlink in the imports folder stores the real path, once',
+	$queued === realpath( $real ) && [ realpath( $real ) ] === Import::pending( $ls ),
+	[ $queued, Import::pending( $ls ) ]
+);
+unlink( $link );
+
 // existing API item
 $i2   = afr_user();
 $arch = new Archive( $i2 );

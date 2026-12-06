@@ -171,7 +171,10 @@ check( 'removing a user from a site removes the backlog cursor', ! metadata_exis
 delete_option( Plugin::OPTION_REMOVE_ON_UNINSTALL );
 update_user_meta( $admin, 'afr_account', [ 'refresh_token' => 'x' ] );
 set_transient( 'afr_token_' . $admin, 'acc', 3600 );
+ArchiveForReddit\Runner::schedule( $admin );
+$GLOBALS['wpdb']->insert( $GLOBALS['wpdb']->options, [ 'option_name' => ArchiveForReddit\Runner::lock_key( $admin ), 'option_value' => (string) ( time() + 100 ), 'autoload' => 'no' ] );
 Lifecycle::uninstall();
+check( 'uninstall clears cron events and run locks even when the data is kept', false === wp_next_scheduled( ArchiveForReddit\Runner::HOOK, [ $admin ] ) && null === $GLOBALS['wpdb']->get_var( $GLOBALS['wpdb']->prepare( "SELECT option_value FROM {$GLOBALS['wpdb']->options} WHERE option_name = %s", ArchiveForReddit\Runner::lock_key( $admin ) ) ) );
 $login_kept = [ 'refresh_token' => 'x' ] === get_user_meta( $admin, 'afr_account', true ) && 'acc' === get_transient( 'afr_token_' . $admin );
 $kept = 1 === afr_owned_items( $admin ) && 1 === afr_count( 'items', $admin ) && is_dir( $admin_dir );
 update_option( Plugin::OPTION_REMOVE_ON_UNINSTALL, 1 );

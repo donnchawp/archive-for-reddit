@@ -117,7 +117,8 @@ class Import {
 
 	/**
 	 * Copies a zip into the user's private imports folder (named by its hash) and queues the copy; the
-	 * original is left alone. A path already in that folder is queued as it is.
+	 * original is left alone. A file already in that folder is queued under its real path, so a link in
+	 * the folder is never what gets queued.
 	 *
 	 * @return string|false Where the copy is, or false when it couldn't be stored.
 	 */
@@ -127,8 +128,13 @@ class Import {
 		if ( ! wp_mkdir_p( $dir ) ) {
 			return false;
 		}
+		// The real folder, so a copy and a later queue() of that copy name the same path.
+		$dir = realpath( $dir );
+		if ( false === $dir ) {
+			return false;
+		}
 		if ( self::is_stored( $user_id, $zip_path ) ) {
-			$stored = $zip_path;
+			$stored = (string) realpath( $zip_path );
 		} else {
 			$hash   = hash_file( 'sha256', $zip_path );
 			$stored = "$dir/$hash.zip";
