@@ -12,6 +12,7 @@ try {
 	require __DIR__ . '/archive.php';
 	require __DIR__ . '/client.php';
 	require __DIR__ . '/sync.php';
+	require __DIR__ . '/fill.php';
 	require __DIR__ . '/settings.php';
 	require __DIR__ . '/privacy.php';
 } catch ( Throwable $e ) {

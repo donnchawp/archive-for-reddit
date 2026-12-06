@@ -205,6 +205,43 @@ class Archive {
 		return $imported_upvote_images && null !== $row->upvoted_exported;
 	}
 
+	/**
+	 * Filled items that are import-only upvotes (never listed by the API as upvoted, not saved) and have no media
+	 * rows yet, in id order after $after_id. These are the ones the "imported upvote images" setting may now cover.
+	 *
+	 * @return list<object{id:string,fullname:string,raw_json:string}>
+	 */
+	public function upvote_image_backlog( int $after_id, int $limit ): array {
+		$items = Storage::table( 'items' );
+		$media = Storage::table( 'media' );
+		return $this->db->get_results(
+			$this->db->prepare(
+				"SELECT i.id, i.fullname, i.raw_json FROM $items i
+				WHERE i.user_id = %d AND i.id > %d AND i.filled = 1 AND i.raw_json IS NOT NULL
+					AND i.upvoted_exported IS NOT NULL AND i.upvoted_first_seen IS NULL
+					AND i.saved_first_seen IS NULL AND i.saved_exported IS NULL
+					AND NOT EXISTS ( SELECT 1 FROM $media m WHERE m.user_id = i.user_id AND m.fullname = i.fullname )
+				ORDER BY i.id LIMIT %d",
+				$this->user_id,
+				$after_id,
+				$limit
+			)
+		);
+	}
+
+	/** Where the last backlog scan stopped (an items row id); 0 when it has not started. */
+	public function backlog_cursor(): int {
+		return (int) get_user_meta( $this->user_id, '_afr_backlog_cursor', true );
+	}
+
+	public function set_backlog_cursor( int $id ): void {
+		if ( $id > 0 ) {
+			update_user_meta( $this->user_id, '_afr_backlog_cursor', $id );
+		} else {
+			delete_user_meta( $this->user_id, '_afr_backlog_cursor' );
+		}
+	}
+
 	/** @return array{title:string,subreddit:string,kind:string,permalink:string} */
 	private static function bare_details( ExportRef $ref ): array {
 		$guess = Links::from_permalink( $ref->permalink, $ref->kind );
