@@ -9,23 +9,79 @@
 	// Long text is clamped only when this script can offer "Show more".
 	root.classList.add( 'afr-js' );
 
-	var SEARCH_DELAY = 150;
+	var SEARCH_DELAY = 250;
 	var RESTORE_FOCUS = 'afr-search-focus';
 
-	// Search: submit the form shortly after typing stops. The page reloads, so remember to put the cursor back.
+	// Search: shortly after typing stops, fetch the results page and swap in everything except the search
+	// box, so keys typed meanwhile are never lost to a page reload. Enter still submits the form normally;
+	// if fetching fails the form is submitted, and the reloaded page puts the cursor back.
 	var search = document.getElementById( 'afr-q' );
 	if ( search ) {
 		var typing;
+		var inflight;
+		var swap = function ( doc ) {
+			var freshMain = doc.querySelector( '.afr-main' );
+			var freshForm = doc.querySelector( '.afr-side .afr-search' );
+			if ( ! freshMain || ! freshForm ) {
+				return false;
+			}
+			root.querySelector( '.afr-main' ).replaceWith( document.importNode( freshMain, true ) );
+			// The facets and links after the search box carry the new query in their URLs.
+			while ( search.form.nextSibling ) {
+				search.form.nextSibling.remove();
+			}
+			for ( var node = freshForm.nextSibling; node; node = node.nextSibling ) {
+				search.form.parentNode.appendChild( document.importNode( node, true ) );
+			}
+			markMore( root );
+			return true;
+		};
+		var submit = function () {
+			try {
+				sessionStorage.setItem( RESTORE_FOCUS, '1' );
+			} catch ( e ) {
+				// Storage is off: the page just doesn't refocus the box.
+			}
+			search.form.submit();
+		};
+		var refresh = function () {
+			var url = new URL( search.form.action, window.location.href );
+			var params = new URLSearchParams();
+			new FormData( search.form ).forEach( function ( value, name ) {
+				if ( '' !== value ) {
+					params.append( name, value );
+				}
+			} );
+			url.search = params.toString();
+			if ( inflight ) {
+				inflight.abort();
+			}
+			var mine = inflight = new AbortController();
+			fetch( url, { credentials: 'same-origin', signal: mine.signal } )
+				.then( function ( response ) {
+					if ( ! response.ok ) {
+						throw new Error( 'HTTP ' + response.status );
+					}
+					return response.text();
+				} )
+				.then( function ( html ) {
+					if ( mine !== inflight ) {
+						return;
+					}
+					if ( ! swap( new DOMParser().parseFromString( html, 'text/html' ) ) ) {
+						throw new Error( 'not a results page' );
+					}
+					window.history.replaceState( null, '', url );
+				} )
+				.catch( function ( e ) {
+					if ( 'AbortError' !== e.name && mine === inflight ) {
+						submit();
+					}
+				} );
+		};
 		search.addEventListener( 'input', function () {
 			clearTimeout( typing );
-			typing = setTimeout( function () {
-				try {
-					sessionStorage.setItem( RESTORE_FOCUS, '1' );
-				} catch ( e ) {
-					// Storage is off: the page just doesn't refocus the box.
-				}
-				search.form.submit();
-			}, SEARCH_DELAY );
+			typing = setTimeout( typeof window.fetch === 'function' ? refresh : submit, SEARCH_DELAY );
 		} );
 		try {
 			if ( sessionStorage.getItem( RESTORE_FOCUS ) ) {
@@ -49,9 +105,12 @@
 		more.textContent = clamped ? more.dataset.more : more.dataset.less;
 		more.setAttribute( 'aria-expanded', clamped ? 'false' : 'true' );
 	} );
-	root.querySelectorAll( '.afr-more' ).forEach( function ( button ) {
-		button.dataset.more = button.textContent;
-	} );
+	function markMore( scope ) {
+		scope.querySelectorAll( '.afr-more' ).forEach( function ( button ) {
+			button.dataset.more = button.textContent;
+		} );
+	}
+	markMore( root );
 
 	// Lightbox.
 	var dialog = document.getElementById( 'afr-lightbox' );
