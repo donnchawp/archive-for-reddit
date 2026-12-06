@@ -6,20 +6,16 @@ require __DIR__ . '/lib.php';
 
 use ArchiveForReddit\{App, Plugin};
 
+// Every script must run to its end: one that stops early (exit, a fatal error) leaves its marker out and lib.php reports it.
+$afr_scripts = [ 'archive', 'client', 'sync', 'fill', 'media', 'settings', 'import', 'runner', 'viewer', 'serve', 'privacy' ];
+
 try {
 	check( 'plugin active and App loads', class_exists( App::class ) );
 	check( 'administrators get use_reddit_archive on activation', (bool) get_role( 'administrator' )->has_cap( Plugin::CAP ) );
-	require __DIR__ . '/archive.php';
-	require __DIR__ . '/client.php';
-	require __DIR__ . '/sync.php';
-	require __DIR__ . '/fill.php';
-	require __DIR__ . '/media.php';
-	require __DIR__ . '/settings.php';
-	require __DIR__ . '/import.php';
-	require __DIR__ . '/runner.php';
-	require __DIR__ . '/viewer.php';
-	require __DIR__ . '/serve.php';
-	require __DIR__ . '/privacy.php';
+	foreach ( $afr_scripts as $afr_script ) {
+		require __DIR__ . "/$afr_script.php";
+		$out[] = "done $afr_script";
+	}
 } catch ( Throwable $e ) {
 	$out[] = 'FAIL exception: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine();
 }

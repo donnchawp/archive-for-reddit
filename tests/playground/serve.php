@@ -109,20 +109,16 @@ global $wp;
 $old_request = $wp->request ?? null;
 $old_uri     = $_SERVER['REQUEST_URI'] ?? null;
 function afr_csv_route( int $user, string $request, string $uri ): string {
-	global $wp, $out;
+	global $wp;
 	wp_set_current_user( 0 );
 	wp_set_current_user( $user );
 	$wp->request            = $request;
 	$_SERVER['REQUEST_URI'] = $uri;
-	// If the route starts a download it ends the request (exit): this line then stays as the failure.
-	$out[] = "FAIL the CSV route for $uri sent a download instead of returning";
 	try {
 		CsvExport::maybe_serve();
 	} catch ( RuntimeException $e ) {
-		array_pop( $out );
 		return $e->getMessage();
 	}
-	array_pop( $out );
 	return 'passed';
 }
 check( 'a user without the capability gets 403 from the CSV route', 'die:403' === afr_csv_route( $nocap, 'reddit-archive/export.csv', '/reddit-archive/export.csv' ) );

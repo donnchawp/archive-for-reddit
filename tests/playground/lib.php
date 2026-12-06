@@ -13,6 +13,13 @@ register_shutdown_function(
 		if ( $error && in_array( $error['type'], [ E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR ], true ) ) {
 			$out[] = 'FAIL fatal: ' . $error['message'] . ' @ ' . $error['file'] . ':' . $error['line'];
 		}
+		// smoke.php lists its scripts in $afr_scripts and adds "done <name>" after each: a missing one stopped early.
+		foreach ( $GLOBALS['afr_scripts'] ?? [] as $script ) {
+			if ( ! in_array( "done $script", $out, true ) ) {
+				$out[] = "FAIL $script.php did not run to its end";
+				break;
+			}
+		}
 		file_put_contents( '/out/result.txt', implode( "\n", $out ) . "\n" );
 	}
 );
