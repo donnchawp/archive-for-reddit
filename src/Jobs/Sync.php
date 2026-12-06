@@ -1,7 +1,7 @@
 <?php
 namespace ArchiveForReddit\Jobs;
 
-use ArchiveForReddit\{Archive, Images, Item, MediaQueue};
+use ArchiveForReddit\{Archive, Item, MediaQueue};
 use ArchiveForReddit\Reddit\{Client, RateLimited, RedditError};
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -89,10 +89,7 @@ class Sync {
 				} else {
 					++$known_run;
 				}
-				$urls = Images::extract( $item->raw );
-				if ( $urls ) {
-					$this->media->add( $item->fullname, $urls );
-				}
+				$this->media->add_from( $item->fullname, $item->raw );
 				if ( StopRule::should_stop( $known_run, $full ) ) {
 					break 2;
 				}

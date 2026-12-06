@@ -1,7 +1,7 @@
 <?php
 namespace ArchiveForReddit\Jobs;
 
-use ArchiveForReddit\{Archive, Images, Item, MediaQueue};
+use ArchiveForReddit\{Archive, Item, MediaQueue};
 use ArchiveForReddit\Reddit\{AuthFailed, Client, RateLimited, RedditError};
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -76,10 +76,7 @@ class Fill {
 				$item = Item::from_child( $found[ $id ] );
 				$this->archive->fill( $item );
 				if ( $this->archive->queues_images( $id, $this->imported_upvote_images ) ) {
-					$urls = Images::extract( $item->raw );
-					if ( $urls ) {
-						$this->media->add( $id, $urls );
-					}
+					$this->media->add_from( $id, $item->raw );
 				}
 				++$done;
 			}
@@ -103,10 +100,9 @@ class Fill {
 				return true;
 			}
 			foreach ( $rows as $row ) {
-				$raw  = json_decode( $row->raw_json, true );
-				$urls = is_array( $raw ) ? Images::extract( $raw ) : array();
-				if ( $urls ) {
-					$this->media->add( $row->fullname, $urls );
+				$raw = json_decode( $row->raw_json, true );
+				if ( is_array( $raw ) ) {
+					$this->media->add_from( $row->fullname, $raw );
 				}
 				$cursor = (int) $row->id;
 			}

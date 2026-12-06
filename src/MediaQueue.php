@@ -23,32 +23,33 @@ class MediaQueue {
 		$this->db      = $wpdb;
 	}
 
-	/** Queue URLs not already queued for the item. Slot numbers only grow: a failed or done slot is never reused. */
-	public function add( string $fullname, array $urls ): void {
+	/** Queue the images in an item's Reddit data (see Images::extract). */
+	public function add_from( string $fullname, array $raw ): void {
+		$this->add( $fullname, Images::extract( $raw ) );
+	}
+
+	/**
+	 * Queue URLs not already queued for the item. Slot numbers only grow: a failed or done slot is never reused.
+	 *
+	 * @return array<string,object{id:int,n:int}> The slots added, by URL.
+	 */
+	public function add( string $fullname, array $urls ): array {
+		if ( ! $urls ) {
+			return array();
+		}
 		$table = Storage::table( 'media' );
 		$next  = 1 + (int) $this->db->get_var(
 			$this->db->prepare( "SELECT MAX(n) FROM $table WHERE user_id = %d AND fullname = %s", $this->user_id, $fullname )
 		);
-		$added = false;
+		$added = array();
 		foreach ( $urls as $url ) {
-			$exists = $this->db->get_var(
-				$this->db->prepare( "SELECT id FROM $table WHERE user_id = %d AND fullname = %s AND url = %s", $this->user_id, $fullname, $url )
+			// The unique key (user, item, URL) turns away a URL already queued.
+			$inserted = $this->db->query(
+				$this->db->prepare( "INSERT IGNORE INTO $table (user_id, fullname, n, url) VALUES (%d, %s, %d, %s)", $this->user_id, $fullname, $next, $url )
 			);
-			if ( $exists ) {
-				continue;
-			}
-			$inserted = $this->db->insert(
-				$table,
-				array(
-					'user_id'  => $this->user_id,
-					'fullname' => $fullname,
-					'n'        => $next,
-					'url'      => $url,
-				)
-			);
-			if ( $inserted ) {
+			if ( 1 === (int) $inserted ) {
+				$added[ $url ] = (object) array( 'id' => (int) $this->db->insert_id, 'n' => $next );
 				++$next;
-				$added = true;
 			}
 		}
 		if ( $added ) {
@@ -57,6 +58,26 @@ class MediaQueue {
 				update_post_meta( $post_id, '_afr_has_images', 1 );
 			}
 		}
+		return $added;
+	}
+
+	/**
+	 * The image slots of these items, each item's in slot order.
+	 *
+	 * @param list<string> $fullnames
+	 * @return list<object{fullname:string,url:string,status:string,local_path:?string}>
+	 */
+	public function rows_for( array $fullnames ): array {
+		if ( ! $fullnames ) {
+			return array();
+		}
+		$marks = implode( ',', array_fill( 0, count( $fullnames ), '%s' ) );
+		return $this->db->get_results(
+			$this->db->prepare(
+				'SELECT fullname, url, status, local_path FROM ' . Storage::table( 'media' ) . " WHERE user_id = %d AND fullname IN ( $marks ) ORDER BY fullname, n", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only.
+				array_merge( array( $this->user_id ), $fullnames )
+			)
+		);
 	}
 
 	/** @return list<object{id:string,fullname:string,n:string,url:string}> */

@@ -159,9 +159,7 @@ class Migrate {
 
 	private function media( string $fullname, array $m ): void {
 		global $wpdb;
-		$table = Storage::table( 'media' );
-		$find  = fn() => $wpdb->get_row( $wpdb->prepare( "SELECT id, n, status FROM $table WHERE user_id = %d AND fullname = %s AND url = %s", $this->user_id, $fullname, $m['url'] ) );
-		$row   = $find();
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT id, n, status FROM ' . Storage::table( 'media' ) . ' WHERE user_id = %d AND fullname = %s AND url = %s', $this->user_id, $fullname, $m['url'] ) );
 		if ( $row && 'done' === $row->status ) {
 			return;
 		}
@@ -173,8 +171,7 @@ class Migrate {
 			}
 			return;
 		}
-		$this->queue->add( $fullname, array( $m['url'] ) );
-		$row = $find();
+		$row = $this->queue->add( $fullname, array( $m['url'] ) )[ $m['url'] ] ?? null;
 		if ( ! $row ) {
 			return;
 		}

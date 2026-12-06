@@ -164,16 +164,8 @@ class CsvExport {
 	 * @return array<string,array{paths:list<string>,urls:list<string>}> Downloaded paths and original addresses.
 	 */
 	private static function media( int $user_id, array $fullnames ): array {
-		global $wpdb;
-		$marks = implode( ',', array_fill( 0, count( $fullnames ), '%s' ) );
-		$rows  = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT fullname, url, status, local_path FROM ' . Storage::table( 'media' ) . " WHERE user_id = %d AND fullname IN ( $marks ) ORDER BY fullname, n", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only.
-				array_merge( array( $user_id ), $fullnames )
-			)
-		);
 		$by_item = array();
-		foreach ( $rows as $row ) {
+		foreach ( ( new MediaQueue( $user_id ) )->rows_for( $fullnames ) as $row ) {
 			$by_item[ $row->fullname ]['urls'][]  = $row->url;
 			$by_item[ $row->fullname ]['paths'] ??= array();
 			if ( 'done' === $row->status && $row->local_path ) {
