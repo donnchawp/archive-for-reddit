@@ -200,7 +200,7 @@ unset( $_REQUEST['_wpnonce'] );
 
 // the folder is closed to the web
 $root = ArchiveForReddit\MediaQueue::root();
-array_map( 'unlink', glob( "$root/{.htaccess,index.php}", GLOB_BRACE ) );
+array_map( 'unlink', array_filter( [ "$root/.htaccess", "$root/index.php" ], 'file_exists' ) );
 Plugin::activate();
 check(
 	'uploads folder has a deny .htaccess after activation',

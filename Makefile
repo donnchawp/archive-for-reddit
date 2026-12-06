@@ -9,7 +9,7 @@ RSYNC      := rsync -av --delete --exclude '.*' --exclude tests --exclude docs -
 # fails if the run failed, wrote no results ($(2) didn't finish) or has a FAIL line.
 playground_result = { if test -s "$(1)/result.txt"; then cat "$(1)/result.txt"; else echo "No results: $(2) didn't finish"; false; fi && ! grep -q '^FAIL' "$(1)/result.txt" && { test $$status -eq 0 || { echo "Playground exited with $$status"; false; }; }; }
 
-.PHONY: help test smoke check deploy deploy-dry deploy-dest dist
+.PHONY: help test smoke smoke-min demo checkdeploy deploy-dry deploy-dest dist
 
 help: ## List targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -26,6 +26,23 @@ smoke: vendor/autoload.php ## End-to-end checks in WordPress Playground (needs N
 		--mount="$$out":/out; \
 	status=$$?; \
 	$(call playground_result,$$out,the smoke script)
+
+# The CLI's --php flag is ignored by run-blueprint, so the oldest supported PHP comes from a copy of the blueprint.
+smoke-min: vendor/autoload.php ## Smoke on the oldest supported PHP (8.1)
+	@out=$$(mktemp -d) && trap 'rm -rf "$$out"' EXIT && \
+	php -r '$$b = json_decode( file_get_contents( "tests/playground/blueprint.json" ), true ); $$b["preferredVersions"] = [ "php" => "8.1", "wp" => "latest" ]; echo json_encode( $$b );' > "$$out/blueprint.json" && \
+	$(PLAYGROUND) run-blueprint --quiet \
+		--blueprint="$$out/blueprint.json" \
+		--mount=$(CURDIR):/wordpress/wp-content/plugins/archive-for-reddit \
+		--mount=$(CURDIR)/tests/playground:/smoke \
+		--mount="$$out":/out; \
+	status=$$?; \
+	$(call playground_result,$$out,the smoke script)
+
+demo: vendor/autoload.php ## Serve a throwaway site with ~60 demo items, logged in (Ctrl-C stops)
+	$(PLAYGROUND) server --blueprint=tests/demo/blueprint.json \
+		--mount=$(CURDIR):/wordpress/wp-content/plugins/archive-for-reddit \
+		--mount=$(CURDIR)/tests/demo:/demo
 
 check: test smoke ## Unit tests, then smoke
 

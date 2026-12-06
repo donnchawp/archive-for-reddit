@@ -1,0 +1,9 @@
+{
+  "landingPage": "/reddit-archive/",
+  "login": true,
+  "steps": [
+    { "step": "setSiteOptions", "options": { "permalink_structure": "/%postname%/" } },
+    { "step": "activatePlugin", "pluginPath": "/wordpress/wp-content/plugins/archive-for-reddit/archive-for-reddit.php" },
+    { "step": "runPHP", "code": "<?php require '/demo/seed.php';" }
+  ]
+}

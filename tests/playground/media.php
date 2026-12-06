@@ -37,7 +37,7 @@ $png  = afr_image( 'png' );
 // a download lands under <user>/<fullname>/<n>.<ext>
 $m1 = afr_user();
 $protect = MediaQueue::root();
-array_map( 'unlink', glob( "$protect/{.htaccess,index.php}", GLOB_BRACE ) );
+array_map( 'unlink', array_filter( [ "$protect/.htaccess", "$protect/index.php" ], 'file_exists' ) );
 ( new MediaQueue( $m1 ) )->add( 't3_abc', [ 'https://i.redd.it/abc.jpeg' ] );
 $fake   = fake_reddit( [ 'i.redd.it/abc.jpeg' => [ 200, $jpeg, [ 'Content-Type' => 'image/jpeg' ] ] ] );
 $result = afr_media_run( $m1 );

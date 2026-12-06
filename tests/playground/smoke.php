@@ -10,6 +10,8 @@ use ArchiveForReddit\{App, Plugin};
 $afr_scripts = [ 'archive', 'client', 'sync', 'fill', 'media', 'settings', 'import', 'runner', 'viewer', 'serve', 'migrate', 'privacy' ];
 
 try {
+	// Which PHP the run used: make smoke-min must really be on the oldest supported one.
+	$out[] = 'info PHP ' . PHP_VERSION;
 	check( 'plugin active and App loads', class_exists( App::class ) );
 	check( 'administrators get use_reddit_archive on activation', (bool) get_role( 'administrator' )->has_cap( Plugin::CAP ) );
 	// A script that is in the folder but not in the list would be silently skipped.
