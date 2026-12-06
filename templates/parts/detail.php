@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<h2><?php echo esc_html( $item->title ); ?></h2>
 	<?php include __DIR__ . '/meta.php'; ?>
 	<?php if ( '' !== $item->body ) : ?>
-		<div class="afr-body"><?php echo esc_html( $item->body ); ?></div>
+		<div class="afr-body"><?php echo \ArchiveForReddit\Body::html( $item->body ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Body::html() escapes; only http(s) and reddit.com links are added. ?></div>
 	<?php endif; ?>
 	<p class="afr-link">
 		<a href="<?php echo esc_url( $item->permalink ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Open on Reddit ↗', 'archive-for-reddit' ); ?></a>

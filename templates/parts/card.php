@@ -20,7 +20,7 @@ $afr_tomb = in_array( $item->body, array( '[deleted]', '[removed]' ), true );
 	<?php if ( $item->bare ) : ?>
 		<div class="afr-muted"><?php esc_html_e( 'Content not archived', 'archive-for-reddit' ); ?></div>
 	<?php elseif ( '' !== $item->body ) : ?>
-		<div class="afr-body<?php echo $afr_long ? ' afr-clamp' : ''; ?><?php echo $afr_tomb ? ' afr-tomb' : ''; ?>"><?php echo esc_html( $item->body ); ?></div>
+		<div class="afr-body<?php echo $afr_long ? ' afr-clamp' : ''; ?><?php echo $afr_tomb ? ' afr-tomb' : ''; ?>"><?php echo \ArchiveForReddit\Body::html( $item->body ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Body::html() escapes; only http(s) and reddit.com links are added. ?></div>
 		<?php if ( $afr_long ) : ?>
 			<button type="button" class="afr-more" aria-expanded="false" data-less="<?php esc_attr_e( 'Show less', 'archive-for-reddit' ); ?>"><?php esc_html_e( 'Show more', 'archive-for-reddit' ); ?></button>
 		<?php endif; ?>
