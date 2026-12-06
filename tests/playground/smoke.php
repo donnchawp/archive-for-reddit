@@ -1,0 +1,14 @@
+<?php
+/**
+ * End-to-end checks inside WordPress Playground. Run with `make smoke`.
+ */
+require __DIR__ . '/lib.php';
+
+use ArchiveForReddit\{App, Plugin};
+
+try {
+	check( 'plugin active and App loads', class_exists( App::class ) );
+	check( 'administrators get use_reddit_archive on activation', (bool) get_role( 'administrator' )->has_cap( Plugin::CAP ) );
+} catch ( Throwable $e ) {
+	$out[] = 'FAIL exception: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine();
+}
