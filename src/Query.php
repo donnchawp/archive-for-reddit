@@ -241,7 +241,8 @@ class Query {
 	private static function images( int $user_id, array $fullnames ): array {
 		$by_item = array();
 		foreach ( ( new MediaQueue( $user_id ) )->rows_for( $fullnames ) as $row ) {
-			// Addresses come from Reddit's JSON: only http(s) ones are ever put in a page.
+			// Only http(s) addresses are ever put in a page. MediaQueue::add queues no other now, but a row queued
+			// before it checked may hold one.
 			if ( ! preg_match( '#^https?://#i', $row->url ) && ! ( 'done' === $row->status && $row->local_path ) ) {
 				continue;
 			}

@@ -173,6 +173,16 @@ $pend = $mq->pending( 10 );
 $ns   = array_map( fn( $r ) => [ (int) $r->n, $r->url ], $pend );
 check( 'media slot n isn\'t reused after a url is added later', [ [ 1, 'https://i.redd.it/1.jpg' ], [ 2, 'https://i.redd.it/2.jpg' ], [ 3, 'https://i.redd.it/3.jpg' ] ] === $ns, $ns );
 check( 'adding images flags the item as having images', '1' === (string) get_post_meta( afr_post( $u6, 't3_mmm' )->ID, '_afr_has_images', true ) );
+// Otherwise the gallery counts an item it then shows no image for.
+$u6n    = afr_user();
+$sneaky = afr_item( 'nnn', [ 'url' => 'javascript://i.redd.it/%0Aalert(1)//x.jpg' ] );
+( new Archive( $u6n ) )->record_api( $sneaky, 'saved', $run, 0 );
+( new MediaQueue( $u6n ) )->add_from( 't3_nnn', $sneaky->raw );
+check(
+	'an item whose only image address is not http(s) queues nothing and is not flagged as having images',
+	[] === ( new MediaQueue( $u6n ) )->rows_for( [ 't3_nnn' ] ) && ! metadata_exists( 'post', afr_post( $u6n, 't3_nnn' )->ID, '_afr_has_images' ),
+	( new MediaQueue( $u6n ) )->rows_for( [ 't3_nnn' ] )
+);
 $mq->done( (int) $pend[0]->id, "$u6/t3_mmm/1.jpg" );
 for ( $i = 0; $i < 3; $i++ ) {
 	$mq->failed_attempt( (int) $pend[1]->id );

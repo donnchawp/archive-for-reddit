@@ -29,11 +29,15 @@ class MediaQueue {
 	}
 
 	/**
-	 * Queue URLs not already queued for the item. Slot numbers only grow: a failed or done slot is never reused.
+	 * Queue http(s) URLs not already queued for the item; any other address is dropped here, so an item is only
+	 * flagged as having images when it has one the viewer can show. Slot numbers only grow: a failed or done slot is
+	 * never reused.
 	 *
 	 * @return array<string,object{id:int,n:int}> The slots added, by URL.
 	 */
 	public function add( string $fullname, array $urls ): array {
+		// Addresses come from Reddit's JSON: only http(s) ones are worth a slot (the downloader and the page take no other).
+		$urls = array_filter( $urls, static fn( $url ): bool => 1 === preg_match( '#^https?://#i', (string) $url ) );
 		if ( ! $urls ) {
 			return array();
 		}
