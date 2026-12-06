@@ -6,7 +6,7 @@ Not affiliated with or endorsed by Reddit.
 
 ## What it does
 
-- **Syncs** your saved and upvoted posts and comments every six hours, with their text, links and images.
+- **Syncs** your saved and upvoted posts and comments every hour, with their text, links and images.
 - **Imports** Reddit's account data export, which reaches back further than the API does. The API only lists your newest ~1,000 saved and ~1,000 upvoted items; the export lists all of them, but only as IDs and links.
 - **Fills in** the imported links with full content when you have connected a Reddit login.
 - **Shows** the archive at `/reddit-archive/` on your site, as a list or a gallery, with search, filters (source, kind, subreddit) and a lightbox for images.
@@ -35,7 +35,7 @@ Reddit no longer lets most people register new API apps, so connecting usually r
 2. In WordPress open Tools > Reddit archive. Enter the app's client ID and its redirect URI.
    - If the redirect URI is your site's callback URL (shown on the page), the plugin finishes the connection itself.
    - Otherwise (for example `redditisfun://auth`), Connect keeps you on the settings page. Click "Approve on Reddit" (it opens a new tab), approve, copy the address your browser fails to open, and paste it into "Finish connecting" within ten minutes. Don't click Connect again in between: that starts a new attempt and the earlier address won't match. If the address bar doesn't show the address, open the developer tools' Network tab before clicking Allow and copy the `Location` header of the last request to reddit.com.
-3. The plugin asks for the scopes `identity history read` and syncs every six hours.
+3. The plugin asks for the scopes `identity history read` and syncs every hour.
 
 If Reddit later refuses the saved login, the connection shows "needs reconnecting" and that user's sync stops until they connect again. Your archive is untouched. Disconnect forgets the login and keeps the archive.
 

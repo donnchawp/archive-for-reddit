@@ -214,12 +214,12 @@ check(
 );
 $listings = $fake->count( 'oauth.reddit.com/user/spez/upvoted' );
 Runner::run_user( $f1, 50 );
-check( 'a sync is not due again within six hours', $fake->count( 'oauth.reddit.com/user/spez/upvoted' ) === $listings, $fake->count( 'oauth.reddit.com/user/spez/upvoted' ) );
+check( 'a sync is not due again within the hour', $fake->count( 'oauth.reddit.com/user/spez/upvoted' ) === $listings, $fake->count( 'oauth.reddit.com/user/spez/upvoted' ) );
 $account            = Account::get( $f1 );
-$account->last_sync = gmdate( 'Y-m-d H:i:s', time() - 7 * HOUR_IN_SECONDS );
+$account->last_sync = gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS - 60 );
 $account->save();
 Runner::run_user( $f1, 50 );
-check( 'a sync is due again after six hours', $fake->count( 'oauth.reddit.com/user/spez/upvoted' ) === $listings + 1 );
+check( 'a sync is due again after an hour, so posts deleted soon after are still caught', $fake->count( 'oauth.reddit.com/user/spez/upvoted' ) === $listings + 1 );
 ( new Archive( $f1 ) )->set_listing_cursor( 'saved', [ 'after' => 't3_s1', 'position' => 1, 'started_gmt' => '2026-03-01 12:00:00' ] );
 $account            = Account::get( $f1 );
 $account->last_sync = gmdate( 'Y-m-d H:i:s' );
@@ -233,10 +233,10 @@ $s1 = afr_runner_user( false );
 Runner::schedule( $s1 );
 Runner::schedule( $s1 );
 $events    = afr_events( $s1 );
-$recurring = array_values( array_filter( $events, fn( $e ) => 'afr_six_hours' === $e['schedule'] ) );
+$recurring = array_values( array_filter( $events, fn( $e ) => Runner::SCHEDULE === $e['schedule'] ) );
 check(
-	'schedule() queues one six-hourly event and a run now, however often it is called',
-	1 === count( $recurring ) && 1 === count( $events ) - 1 && 6 * HOUR_IN_SECONDS === wp_get_schedules()['afr_six_hours']['interval'],
+	'schedule() queues one hourly event and a run now, however often it is called',
+	1 === count( $recurring ) && 1 === count( $events ) - 1 && HOUR_IN_SECONDS === wp_get_schedules()[ Runner::SCHEDULE ]['interval'],
 	$events
 );
 Settings::disconnect( $s1 );
@@ -271,8 +271,8 @@ Runner::schedule( $re );
 Plugin::deactivate();
 $cleared = [] === afr_events( $re );
 Plugin::activate();
-$restored = array_values( array_filter( afr_events( $re ), fn( $e ) => 'afr_six_hours' === $e['schedule'] ) );
-check( 'reactivating the plugin restores each connected user\'s six-hourly run', $cleared && 1 === count( $restored ), afr_events( $re ) );
+$restored = array_values( array_filter( afr_events( $re ), fn( $e ) => Runner::SCHEDULE === $e['schedule'] ) );
+check( 'reactivating the plugin restores each connected user\'s hourly run', $cleared && 1 === count( $restored ), afr_events( $re ) );
 
 // the CLI
 $cli = new ArchiveForReddit\Cli();

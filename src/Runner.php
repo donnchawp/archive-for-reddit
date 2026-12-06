@@ -10,14 +10,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Runs one user's jobs in order (import, sync, fill, media) within a time budget, from cron or WP-CLI.
- * Cron events are per user: `afr_run` with [ $user_id ], a six-hourly one plus single follow-ups.
+ * Cron events are per user: `afr_run` with [ $user_id ], an hourly one plus single follow-ups.
  */
 class Runner {
 	const HOOK      = 'afr_run';
-	const SCHEDULE  = 'afr_six_hours';
+	const SCHEDULE  = 'afr_hourly';
 	const BUDGET    = 50;
 	/** How long a sync stays fresh when its listings are complete. */
-	const SYNC_EVERY = 6 * HOUR_IN_SECONDS;
+	const SYNC_EVERY = HOUR_IN_SECONDS;
 	/** Wait before a follow-up when nothing says how long. */
 	const FOLLOW_UP = 60;
 	/** Wait before retrying a job that failed with an error: not every minute against an API that is down. */
@@ -34,7 +34,7 @@ class Runner {
 			static function ( array $schedules ): array {
 				$schedules[ self::SCHEDULE ] = array(
 					'interval' => self::SYNC_EVERY,
-					'display'  => __( 'Every six hours', 'archive-for-reddit' ),
+					'display'  => __( 'Every hour', 'archive-for-reddit' ),
 				);
 				return $schedules;
 			}
@@ -42,7 +42,7 @@ class Runner {
 		add_action( self::HOOK, array( self::class, 'run_user' ) );
 	}
 
-	/** Queues the user's six-hourly run (once) and a run now. Call when a connection or an import gives them work. */
+	/** Queues the user's hourly run (once) and a run now. Call when a connection or an import gives them work. */
 	public static function schedule( int $user_id ): void {
 		if ( $user_id <= 0 ) {
 			return;
@@ -202,7 +202,7 @@ class Runner {
 		return array_values( array_filter( $ids, static fn( int $id ): bool => user_can( $id, Plugin::CAP ) ) );
 	}
 
-	/** Never synced, a listing walk that didn't finish, or the last sync six hours ago. */
+	/** Never synced, a listing walk that didn't finish, or the last sync an hour ago. */
 	private static function sync_due( Archive $archive, Account $account ): bool {
 		if ( '' === $account->last_sync ) {
 			return true;

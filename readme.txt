@@ -14,7 +14,7 @@ A private archive of the Reddit posts and comments you save or upvote, kept on y
 
 Archive for Reddit keeps a permanent copy of what you save and upvote on Reddit, with its text, links and images, and lets you browse and search it on your own WordPress site. Not affiliated with or endorsed by Reddit.
 
-* Syncs your saved and upvoted posts and comments every six hours.
+* Syncs your saved and upvoted posts and comments every hour.
 * Imports Reddit's account data export. Reddit's API only lists your newest 1,000 saved and 1,000 upvoted items; the export lists them all, as links.
 * Fills in imported links with full content once a Reddit login is connected.
 * Shows the archive at `/reddit-archive/` as a list or a gallery, with search, filters by source, kind and subreddit, and a lightbox.
