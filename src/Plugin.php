@@ -14,6 +14,6 @@ class Plugin {
 		if ( $admin ) {
 			$admin->add_cap( self::CAP );
 		}
-		// Tables are created here from Task 3 on.
+		Storage::install();
 	}
 }

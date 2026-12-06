@@ -35,6 +35,7 @@ class App extends BaseApp {
 	}
 
 	public function init() {
+		PostTypes::register();
 		parent::init();
 
 		// BaseApp defers setup_menu() to an init callback at the priority we're
@@ -43,7 +44,7 @@ class App extends BaseApp {
 	}
 
 	protected function setup_database(): void {
-		// Tables arrive with the storage layer.
+		Storage::install();
 	}
 
 	protected function setup_routes(): void {
