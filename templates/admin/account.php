@@ -54,7 +54,7 @@ $afr_sync = '' !== $account->last_sync ? strtotime( $account->last_sync . ' UTC'
 		<?php
 		printf(
 			/* translators: 1: link to Reddit's app list, 2: app type */
-			esc_html__( 'Create an app at %1$s of type %2$s, then enter its client ID and the redirect URI you gave it. There is no secret to enter.', 'archive-for-reddit' ),
+			esc_html__( 'Enter the client ID of a Reddit app of type %2$s and the redirect URI registered for it. There is no secret to enter. Reddit no longer lets most people register new apps at %1$s, so this usually relies on an app that already exists.', 'archive-for-reddit' ),
 			'<a href="https://www.reddit.com/prefs/apps" target="_blank" rel="noopener noreferrer">reddit.com/prefs/apps</a>',
 			'<strong>installed app</strong>'
 		);
@@ -86,7 +86,11 @@ $afr_sync = '' !== $account->last_sync ? strtotime( $account->last_sync . ' UTC'
 
 	<?php if ( $pending && $pending['redirect_uri'] !== $callback_url ) : ?>
 		<h3><?php esc_html_e( 'Finish connecting', 'archive-for-reddit' ); ?></h3>
-		<p><?php esc_html_e( 'After you approve the app, your browser cannot open the redirect address. Copy that address from the browser and paste it here within ten minutes.', 'archive-for-reddit' ); ?></p>
+		<p>
+			<a class="button button-primary" href="<?php echo esc_url( \ArchiveForReddit\Reddit\OAuth::authorize_url( $pending['client_id'], $pending['redirect_uri'], $pending['state'] ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Approve on Reddit (opens a new tab)', 'archive-for-reddit' ); ?></a>
+		</p>
+		<p><?php esc_html_e( 'After you approve, Reddit sends your browser to the redirect address, which it cannot open. Copy that address and paste it here within ten minutes. Keep this tab open: clicking Connect again starts a new attempt, and an address from an earlier one will not work.', 'archive-for-reddit' ); ?></p>
+		<p class="description"><?php esc_html_e( 'If the address bar does not show it, open the browser\'s developer tools before clicking Allow, select the Network tab, and copy the Location header of the last request to reddit.com.', 'archive-for-reddit' ); ?></p>
 		<form method="post" action="<?php echo esc_url( $afr_post_url ); ?>">
 			<input type="hidden" name="action" value="afr_paste">
 			<?php wp_nonce_field( 'afr_paste' ); ?>

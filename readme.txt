@@ -22,7 +22,7 @@ Archive for Reddit keeps a permanent copy of what you save and upvote on Reddit,
 
 Each user who may use the plugin has their own archive. Nobody else sees it, administrators included.
 
-**Reddit app or links only.** New Reddit API apps may not be available to everyone. If you still have an app of type "installed app" (for example one made for a third-party Reddit client), connect it for full content. Without one, the plugin still imports your export as links and shows each item's subreddit, title and source.
+**Reddit app or links only.** Reddit no longer lets most people register new API apps, so this usually relies on an app that already exists. If you have an app of type "installed app" (for example one made for a third-party Reddit client), connect it for full content. Without one, the plugin still imports your export as links and shows each item's subreddit, title and source.
 
 **Pace.** Imports and fills run in batches of about 50 seconds, so how long they take depends on the export's size, your server's speed and how often the jobs run. A run imports roughly 1,000 rows: an export of about 47,000 rows takes some 47 runs (around eight hours with a cron line every ten minutes), then about 470 requests to Reddit to fill in its content. Reddit's API rate limit is shared by everything using the same app.
 

@@ -254,8 +254,15 @@ class Settings {
 			$account->save();
 			self::back();
 		}
+		$authorize = Callback::start( $user_id, $client_id, $redirect_uri );
+		if ( App::url( 'callback' ) !== $redirect_uri ) {
+			// Reddit can't send the browser back here: stay on the settings page, which links to Reddit in a
+			// new tab and already shows the paste box. Leaving this tab meant reloading it, and a second
+			// Connect started a new attempt that no longer matched the pasted address.
+			self::back();
+		}
 		// Reddit's own page, off this site: wp_safe_redirect would drop it.
-		wp_redirect( Callback::start( $user_id, $client_id, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
+		wp_redirect( $authorize ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
 		exit;
 	}
 

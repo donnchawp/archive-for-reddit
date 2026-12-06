@@ -178,6 +178,38 @@ check(
 	[ $redirected, $landing ]
 );
 
+// connecting through an app-scheme redirect stays on the settings page: the approval link opens
+// in a new tab and the paste box is already there, so the page never needs a reload (a reload
+// followed by a second Connect started a new attempt and the pasted address no longer matched)
+$afr_connect = function ( string $redirect_uri ) use ( $catch, &$redirected ) {
+	$redirected           = null;
+	$_POST                = [ 'client_id' => 'cid-app', 'redirect_uri' => $redirect_uri ];
+	$_REQUEST['_wpnonce'] = wp_create_nonce( 'afr_connect' );
+	add_filter( 'wp_redirect', $catch );
+	afr_throws( fn() => Settings::handle_connect() );
+	remove_filter( 'wp_redirect', $catch );
+	$_POST = [];
+	return (string) $redirected;
+};
+$landing_url = $afr_connect( 'redditisfun://auth' );
+$attempt     = Callback::pending( $u );
+ob_start();
+Settings::render();
+$html = ob_get_clean();
+check(
+	'an app-scheme connect returns to the settings page with a new-tab approval link for this attempt and the paste box',
+	str_starts_with( $landing_url, admin_url() ) && null !== $attempt
+		&& 1 === preg_match( '#<a [^>]*href="https://www\.reddit\.com/api/v1/authorize\?[^"]*state=' . preg_quote( $attempt['state'], '#' ) . '[^"]*"[^>]*target="_blank"#', $html )
+		&& str_contains( $html, 'name="pasted_url"' ),
+	[ $landing_url, $attempt ]
+);
+check(
+	'a connect using this site\'s callback still goes straight to Reddit',
+	str_starts_with( $afr_connect( App::url( 'callback' ) ), 'https://www.reddit.com/api/v1/authorize?' ),
+	$redirected
+);
+delete_transient( Callback::transient( $u ) );
+
 // reconnect failing at /me
 foreach ( [ 500, 401 ] as $me_status ) {
 	$u = afr_user();
