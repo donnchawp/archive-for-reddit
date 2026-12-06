@@ -79,6 +79,48 @@ class Cli {
 	}
 
 	/**
+	 * Copies the Python prototype's archive into a user's archive: items with their first-seen dates and
+	 * order, archived text and downloaded images. Reads the data folder without changing it; running it again
+	 * adds nothing.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <data_dir>
+	 * : The prototype's data folder, holding archive.db and media/.
+	 *
+	 * --user=<id|login>
+	 * : Whose archive it goes into.
+	 *
+	 * @subcommand migrate-python
+	 *
+	 * @param string[]              $args
+	 * @param array<string,string>  $assoc_args
+	 */
+	public function migrate_python( $args, $assoc_args ): void {
+		$user_id = self::resolve_user( (string) ( $assoc_args['user'] ?? '' ) );
+		$dir     = isset( $args[0] ) ? realpath( (string) $args[0] ) : false;
+		if ( false === $dir || ! is_dir( $dir ) ) {
+			self::fail( 'No such folder: ' . ( $args[0] ?? '(none given)' ) );
+		}
+		try {
+			$result = Migrate::run( $user_id, $dir, static fn( int $done, int $total ) => self::say( "  $done of $total items" ) );
+		} catch ( \RuntimeException $e ) {
+			self::fail( $e->getMessage() );
+		}
+		self::say(
+			sprintf(
+				'User %d: %d items added, %d images copied, %d images left to download, %d carried over as failed, %d items skipped (no usable data).',
+				$user_id,
+				$result['items'],
+				$result['media'],
+				$result['queued'],
+				$result['failed'],
+				$result['skipped']
+			)
+		);
+	}
+
+	/**
 	 * Shows what a user's archive holds and where their connection stands.
 	 *
 	 * ## OPTIONS

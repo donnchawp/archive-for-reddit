@@ -237,7 +237,7 @@ class Runner {
 	/* The lock: an option holding "<expiry>:<token>", inserted with INSERT IGNORE so only one runner can create it. */
 
 	/** @return ?string The lock's value (to release it with), or null when someone else holds it. */
-	private static function acquire( int $user_id, int $budget_seconds ): ?string {
+	public static function acquire( int $user_id, int $budget_seconds ): ?string {
 		global $wpdb;
 		$key   = self::lock_key( $user_id );
 		$value = ( time() + max( 0, $budget_seconds ) + self::LOCK_SLACK ) . ':' . wp_generate_password( 12, false );
@@ -270,7 +270,7 @@ class Runner {
 	}
 
 	/** Releases only our own lock: after a takeover the lock in place is someone else's. */
-	private static function release( int $user_id, string $value ): void {
+	public static function release( int $user_id, string $value ): void {
 		global $wpdb;
 		$wpdb->delete( $wpdb->options, array( 'option_name' => self::lock_key( $user_id ), 'option_value' => $value ) );
 		wp_cache_delete( self::lock_key( $user_id ), 'options' );
