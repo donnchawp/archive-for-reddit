@@ -17,7 +17,7 @@ Each WordPress user who may use the plugin has their own archive, and nobody els
 ## Requirements
 
 - PHP 8.1 or later and WordPress 6.7 or later.
-- **Pretty permalinks** (Settings > Permalinks, anything but "Plain"). The viewer at `/reddit-archive/`, image serving and the CSV download are routed by WordPress and do not work on plain permalinks. The settings page shows a notice if your site uses them.
+- **Pretty permalinks** (Settings > Permalinks, anything but "Plain") for the archive page at `/reddit-archive/` to open. Images and the CSV work wherever the server sends the request to WordPress. The settings page shows a notice if your site uses plain permalinks.
 - Composer, to install the dependencies from a checkout (`composer install --no-dev`). A release zip already contains them.
 - `pdo_sqlite`, only for the one-off migration command below.
 
@@ -89,7 +89,7 @@ WordPress's own cron only runs when someone visits the site. For steady progress
   - **couldn't check**: the server did not answer clearly (no loopback requests, a firewall, a bad certificate). A warning is shown.
 
   The answer is cached for 12 hours (an hour when it could not check); "Check again" re-runs it. If an offload or CDN plugin rewrites your uploads URL, the test asks the CDN and reads "protected" even when the origin folder is exposed. In that case check the origin yourself.
-- **The Reddit refresh token is stored unencrypted** in WordPress user meta. Anyone with database access can read it, as with any token a plugin keeps. Revoke it at [reddit.com/prefs/apps](https://www.reddit.com/prefs/apps) ("revoke access") or Disconnect if you stop trusting the site.
+- **The Reddit refresh token is stored unencrypted** in WordPress user meta. Anyone with database access can read it, as with any token a plugin keeps. Revoke the app's access in your Reddit account's app settings, or Disconnect, if you stop trusting the site.
 - **Deleting a WordPress user deletes their archive** (items, bookkeeping, images and their Reddit login), whatever the "attribute content to" choice. Items are never handed to someone else.
 - **Multisite:** each site keeps its own archive. Removing a user from a site deletes their archive on that site; their login and their other sites are untouched. The Reddit login is network-wide and ends only when the user is deleted. Super administrators are not specially handled: treat anyone with database or filesystem access as able to read archives.
 
@@ -107,6 +107,22 @@ It copies items with their first-seen dates and order, archived text and downloa
 - Dates only ever move earlier: an item the plugin already synced takes the prototype's first-seen and sort dates when those are earlier, and is otherwise left alone.
 - It is safe to run again. A second run adds nothing, except images an earlier run could not copy.
 - Stop the old tool's scheduled sync afterwards so the two do not run side by side.
+
+## Running in Docker (official wordpress image)
+
+- **Image folder protection.** The Apache variants of the `wordpress` image honour the plugin's `.htaccess`, so the exposure check should read "protected". If a reverse proxy (nginx, Caddy, Traefik...) serves `/wp-content/uploads/` itself, put the deny rule in the proxy. The `-fpm` variants sit behind nginx and need the nginx rule above.
+- **WP-CLI.** The `wordpress` image has no WP-CLI. Run commands with the `wordpress:cli` image against the same volumes, database and network. As an example (adjust names, and copy the database settings your WordPress container uses; see the "wpcli" service in the `wordpress` image's documentation for the Compose form):
+
+  ```
+  docker run --rm --volumes-from <wp-container> --network container:<wp-container> \
+    -e WORDPRESS_DB_HOST=... -e WORDPRESS_DB_USER=... -e WORDPRESS_DB_PASSWORD=... -e WORDPRESS_DB_NAME=... \
+    wordpress:cli wp archive-for-reddit status --user=<id|login>
+  ```
+
+- **Real cron.** A line in the host's crontab that runs that same command with `run` in place of `status` takes the place of the cron line above. Without it, WP-Cron only fires when someone visits the site: slower, but it still finishes.
+- **Migration.** Copy the old tool's `data/` folder into a volume the container can see and write, and give that path to `migrate-python`.
+- **pdo_sqlite.** The PHP images include it. If it is missing, `migrate-python` says so.
+- **PHP version.** Check it under Tools > Site Health > Info > Server.
 
 ## Deactivating and uninstalling
 

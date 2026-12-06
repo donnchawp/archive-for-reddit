@@ -34,7 +34,7 @@ Deleting a user deletes their archive. On multisite each site keeps its own arch
 
 == Installation ==
 
-1. Upload the plugin with its `vendor/` folder (or run `composer install --no-dev` in it) and activate it. It needs PHP 8.1 and pretty permalinks (Settings > Permalinks, not Plain).
+1. Upload the plugin with its `vendor/` folder (or run `composer install --no-dev` in it) and activate it. It needs PHP 8.1. The archive page needs pretty permalinks (Settings > Permalinks, not Plain) to open; images and the CSV work wherever the server sends the request to WordPress.
 2. Open Tools > Reddit archive. To sync, enter your Reddit app's client ID and redirect URI and press Connect.
 3. To import your older items, request your data at reddit.com/settings/data-request, then upload the .zip on the same page. For a zip bigger than your server's upload limit, run `wp archive-for-reddit import <zip> --user=<id|login>` and then `wp archive-for-reddit run --user=<id|login>`.
 4. For steady progress, run the jobs from real cron: `*/10 * * * * wp archive-for-reddit run --path=/path/to/wordpress`
