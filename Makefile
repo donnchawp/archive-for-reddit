@@ -63,7 +63,7 @@ dist: ## Build dist/archive-for-reddit.zip from HEAD (runtime deps only)
 	composer install --no-dev --no-interaction --quiet --working-dir=dist/archive-for-reddit
 	find dist/archive-for-reddit -mindepth 1 -name '.*' -prune -exec rm -rf {} +
 	# composer.json stays: wp-app's settings page finds the plugin by it.
-	cd dist/archive-for-reddit && rm -f composer.lock README.md vendor/akirk/wp-app/AGENTS.md vendor/akirk/wp-app/README.md vendor/akirk/wp-app/composer.json
+	cd dist/archive-for-reddit && rm -rf tests docs Makefile && rm -f composer.lock README.md vendor/akirk/wp-app/AGENTS.md vendor/akirk/wp-app/README.md vendor/akirk/wp-app/composer.json
 	cd dist && zip -qr archive-for-reddit.zip archive-for-reddit && rm -rf archive-for-reddit
 	@ls dist/*
 
