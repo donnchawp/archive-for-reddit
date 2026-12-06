@@ -103,6 +103,7 @@ class Lifecycle {
 		self::clear_all_schedules();
 		$wpdb->query( $wpdb->prepare( "DELETE FROM $wpdb->options WHERE option_name LIKE %s", $wpdb->esc_like( Runner::LOCK_PREFIX ) . '%' ) );
 		wp_cache_delete( 'notoptions', 'options' );
+		Settings::forget_exposure_check();
 		if ( ! get_option( Plugin::OPTION_REMOVE_ON_UNINSTALL ) ) {
 			return;
 		}

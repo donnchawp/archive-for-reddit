@@ -16,6 +16,8 @@ class Plugin {
 		Privacy::register();
 		Lifecycle::register();
 		Settings::register();
+		ImageServer::register();
+		add_action( 'parse_request', array( CsvExport::class, 'maybe_serve' ), 0 );
 		Runner::register();
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 'archive-for-reddit', Cli::class );

@@ -11,6 +11,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Settings {
 	const PAGE = 'reddit-archive';
+	/** Site transient: whether the image folder answers direct requests ('1' or '0'). */
+	const EXPOSED_TRANSIENT = 'afr_images_exposed';
+	const PROBE_FILE        = 'afr-probe.txt';
+	/** The nginx rule that keeps direct requests out; Apache is covered by the .htaccess the plugin writes. */
+	const NGINX_RULE = 'location ^~ /wp-content/uploads/archive-for-reddit/ { deny all; }';
 
 	/** Notices the page can be redirected back with, and their text. */
 	public static function notices(): array {
@@ -30,9 +35,10 @@ class Settings {
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
-		foreach ( array( 'connect', 'paste', 'disconnect', 'options', 'site', 'import' ) as $action ) {
+		foreach ( array( 'connect', 'paste', 'disconnect', 'options', 'site', 'import', 'recheck' ) as $action ) {
 			add_action( 'admin_post_afr_' . $action, array( self::class, 'handle_' . $action ) );
 		}
+		add_action( 'afr_settings_sections', array( self::class, 'render_files' ), 5 );
 		add_action( 'afr_settings_sections', array( self::class, 'render_import' ) );
 	}
 
@@ -83,6 +89,50 @@ class Settings {
 				'waiting'    => count( Jobs\Import::pending( $user_id ) ),
 			)
 		);
+	}
+
+	/** The CSV download and, when the image folder can be fetched directly, the warning with the rule that closes it. */
+	public static function render_files( int $user_id ): void {
+		self::view(
+			'files',
+			array(
+				'csv_url'     => App::url( CsvExport::PATH ),
+				'exposed'     => self::images_exposed(),
+				'nginx_rule'  => self::NGINX_RULE,
+				'recheck_url' => admin_url( 'admin-post.php' ),
+			)
+		);
+	}
+
+	/**
+	 * Whether a request straight to a file in uploads/archive-for-reddit/ gets through. Writes a small probe
+	 * file there and asks for it; 200 means the web server isn't keeping the folder private. The answer is
+	 * kept for 12 hours (an inconclusive one for an hour) so the settings page stays quick.
+	 */
+	public static function images_exposed(): bool {
+		$cached = get_transient( self::EXPOSED_TRANSIENT );
+		if ( false !== $cached ) {
+			return '1' === $cached;
+		}
+		Uploads::protect();
+		$probe = MediaQueue::root() . '/' . self::PROBE_FILE;
+		if ( ! is_file( $probe ) ) {
+			file_put_contents( $probe, "Archive for Reddit: if you can read this in a browser, the folder is not private.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- a few bytes at a fixed path.
+		}
+		$response = wp_remote_head( wp_upload_dir( null, false )['baseurl'] . '/archive-for-reddit/' . self::PROBE_FILE, array( 'timeout' => 5, 'redirection' => 0 ) );
+		if ( is_wp_error( $response ) ) {
+			set_transient( self::EXPOSED_TRANSIENT, '0', HOUR_IN_SECONDS );
+			return false;
+		}
+		$exposed = 200 === (int) wp_remote_retrieve_response_code( $response );
+		set_transient( self::EXPOSED_TRANSIENT, $exposed ? '1' : '0', 12 * HOUR_IN_SECONDS );
+		return $exposed;
+	}
+
+	/** Forgets the exposure answer and removes the probe file. */
+	public static function forget_exposure_check(): void {
+		delete_transient( self::EXPOSED_TRANSIENT );
+		wp_delete_file( MediaQueue::root() . '/' . self::PROBE_FILE );
 	}
 
 	/** Includes templates/admin/$name.php with $vars as local variables. */
@@ -225,6 +275,12 @@ class Settings {
 		$roles = isset( $_POST['roles'] ) && is_array( $_POST['roles'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['roles'] ) ) : array();
 		self::save_site( $roles, '' !== self::post( 'remove_on_uninstall' ) );
 		self::back( 'site_saved' );
+	}
+
+	public static function handle_recheck(): void {
+		self::guard( 'afr_recheck' );
+		delete_transient( self::EXPOSED_TRANSIENT );
+		self::back();
 	}
 
 	public static function handle_import(): void {

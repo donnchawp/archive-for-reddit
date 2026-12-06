@@ -18,6 +18,7 @@ try {
 	require __DIR__ . '/import.php';
 	require __DIR__ . '/runner.php';
 	require __DIR__ . '/viewer.php';
+	require __DIR__ . '/serve.php';
 	require __DIR__ . '/privacy.php';
 } catch ( Throwable $e ) {
 	$out[] = 'FAIL exception: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine();
