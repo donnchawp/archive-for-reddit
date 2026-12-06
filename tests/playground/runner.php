@@ -30,7 +30,7 @@ function afr_runner_user( bool $connected = true, bool $cap = true ): int {
 /** Marks both listings complete and the last sync as now, so a run has no sync to do. */
 function afr_synced( int $user, ?string $when = null ): void {
 	$archive = new Archive( $user );
-	foreach ( Archive::SOURCES_ORDER as $source ) {
+	foreach ( Archive::SOURCES as $source ) {
 		$archive->set_listing_complete( $source, true );
 	}
 	$account            = Account::get( $user );

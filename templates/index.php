@@ -46,10 +46,9 @@ wp_app_enqueue_script( 'afr-viewer', plugins_url( 'assets/viewer.js', ARCHIVE_FO
 			<aside class="afr-side">
 				<h1><?php esc_html_e( 'Reddit archive', 'archive-for-reddit' ); ?></h1>
 				<form class="afr-search" method="get" action="<?php echo esc_url( App::url() ); ?>" role="search">
+					<?php // Changing q goes back to page 1, so pg is never among these. ?>
 					<?php foreach ( $state->with( array( 'q' => '' ) )->to_query() as $name => $value ) : ?>
-						<?php if ( 'pg' !== $name ) : ?>
-							<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>">
-						<?php endif; ?>
+						<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>">
 					<?php endforeach; ?>
 					<label class="afr-sr" for="afr-q"><?php esc_html_e( 'Search titles and text', 'archive-for-reddit' ); ?></label>
 					<input type="search" id="afr-q" name="q" value="<?php echo esc_attr( $state->q ); ?>" placeholder="<?php esc_attr_e( 'Search titles and text…', 'archive-for-reddit' ); ?>" autocomplete="off">

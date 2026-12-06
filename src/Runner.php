@@ -207,7 +207,7 @@ class Runner {
 		if ( '' === $account->last_sync ) {
 			return true;
 		}
-		foreach ( Archive::SOURCES_ORDER as $source ) {
+		foreach ( Archive::SOURCES as $source ) {
 			if ( null !== $archive->listing_cursor( $source ) || ! $archive->listing_complete( $source ) ) {
 				return true;
 			}

@@ -18,7 +18,7 @@ class ImageServer {
 	const PATH_PATTERN = '#^(\d+)/(' . Item::FULLNAME . ')/(\d+)\.([a-z]+)\z#';
 
 	/** @param string $relative_path Relative to uploads/archive-for-reddit/: <user_id>/<fullname>/<n>.<ext>. */
-	public static function url( int $user_id, string $relative_path ): string {
+	public static function url( string $relative_path ): string {
 		return App::url( 'image/' . $relative_path );
 	}
 

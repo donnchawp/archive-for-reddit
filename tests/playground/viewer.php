@@ -172,7 +172,7 @@ check(
 );
 $queue = new MediaQueue( $vg );
 $queue->done( (int) afr_media_row( $vg, 't3_g1' )->id, "$vg/t3_g1/1.jpg" );
-check( 'a downloaded image is served through the plugin', [ ArchiveForReddit\ImageServer::url( $vg, "$vg/t3_g1/1.jpg" ) ] === afr_viewer_page( $vg, [ 'view' => 'gallery' ] )->items[0]->images );
+check( 'a downloaded image is served through the plugin', [ ArchiveForReddit\ImageServer::url( "$vg/t3_g1/1.jpg" ) ] === afr_viewer_page( $vg, [ 'view' => 'gallery' ] )->items[0]->images );
 // A media address that isn't http(s) is never rendered or handed to the script.
 $arc->record_api( afr_item( 'g4', [ 'title' => 'Sneaky' ] ), 'saved', $run, 3 );
 ( new MediaQueue( $vg ) )->add( 't3_g4', [ 'javascript://i.redd.it/%0Aalert(1)//x.jpg', 'data:text/html,hi', 'https://i.redd.it/ok.jpg' ] );

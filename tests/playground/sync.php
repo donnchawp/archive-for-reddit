@@ -63,7 +63,7 @@ check(
 	'first sync stores both listings and marks them complete',
 	$result->finished && 6 === $result->done && [] === $result->errors && null === $result->wait_seconds && 6 === $count
 		&& $arch->listing_complete( 'upvoted' ) && $arch->listing_complete( 'saved' )
-		&& $arch->is_known( 't3_e', 'upvoted' ) && $arch->is_known( 't3_s1', 'saved' ) && ! $arch->is_known( 't3_s1', 'upvoted' )
+		&& null !== afr_row( $u1, 't3_e' )->upvoted_first_seen && null !== afr_row( $u1, 't3_s1' )->saved_first_seen && null === afr_row( $u1, 't3_s1' )->upvoted_first_seen
 		&& null === afr_cursor_row( $u1, 'upvoted' )->after
 		&& 2 === $fake->count( $up ) && str_contains( $fake->requests_to( $up )[1]['url'], 'after=t3_c' ) && str_contains( $fake->requests_to( $up )[0]['url'], 'limit=100' ),
 	[ $result, $count ]
@@ -193,7 +193,7 @@ $fake   = fake_reddit( [ AFR_TOKEN => afr_token_route(), $up => afr_pages_route(
 $result = afr_sync( $u5, 'spez', '2026-03-01 12:00:00' );
 check(
 	'import-only item seen by a listing moves into api order',
-	2 === $result->done && '2026-03-01 11:59:59' === afr_sort( $u5, 't3_imp' ) && $before !== afr_sort( $u5, 't3_imp' ) && $arch->is_known( 't3_imp', 'upvoted' ),
+	2 === $result->done && '2026-03-01 11:59:59' === afr_sort( $u5, 't3_imp' ) && $before !== afr_sort( $u5, 't3_imp' ) && null !== afr_row( $u5, 't3_imp' )->upvoted_first_seen,
 	[ $before, afr_sort( $u5, 't3_imp' ), $result ]
 );
 $fake->remove();

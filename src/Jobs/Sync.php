@@ -30,7 +30,7 @@ class Sync {
 	/** @param float $deadline microtime(true) after which no further page is fetched. */
 	public function run( string $now_gmt, float $deadline ): JobResult {
 		$done = 0;
-		foreach ( Archive::SOURCES_ORDER as $source ) {
+		foreach ( Archive::SOURCES as $source ) {
 			try {
 				if ( ! $this->walk( $source, $now_gmt, $deadline, $done ) ) {
 					return new JobResult( $done, false );

@@ -43,8 +43,6 @@ class Settings {
 		foreach ( array( 'connect', 'paste', 'disconnect', 'options', 'site', 'import', 'recheck' ) as $action ) {
 			add_action( 'admin_post_afr_' . $action, array( self::class, 'handle_' . $action ) );
 		}
-		add_action( 'afr_settings_sections', array( self::class, 'render_files' ), 5 );
-		add_action( 'afr_settings_sections', array( self::class, 'render_import' ) );
 	}
 
 	public static function url( string $notice = '' ): string {
@@ -83,7 +81,7 @@ class Settings {
 		self::view( 'settings', $vars );
 	}
 
-	/** The export upload section, added to the page through afr_settings_sections. */
+	/** The export upload section. */
 	public static function render_import( int $user_id ): void {
 		self::view(
 			'import',
@@ -139,10 +137,6 @@ class Settings {
 		$state = 200 === $code ? self::EXPOSED : ( in_array( $code, array( 401, 403, 404 ), true ) ? self::PROTECTED : self::UNKNOWN );
 		set_transient( self::EXPOSED_TRANSIENT, $state, self::UNKNOWN === $state ? HOUR_IN_SECONDS : 12 * HOUR_IN_SECONDS );
 		return $state;
-	}
-
-	public static function images_exposed(): bool {
-		return self::EXPOSED === self::images_exposure();
 	}
 
 	/** Forgets the exposure answer and removes the probe file. */

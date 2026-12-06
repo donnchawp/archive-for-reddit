@@ -12,9 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * export marks, fill state). The post's date is the sort date, recomputed after every write.
  */
 class Archive {
-	const SOURCES      = array( 'saved', 'upvoted' );
-	/** The order listings are synced in. */
-	const SOURCES_ORDER = array( 'upvoted', 'saved' );
+	/** In the order listings are synced. (ViewState and CsvExport::row, which run without WordPress, name them too.) */
+	const SOURCES       = array( 'upvoted', 'saved' );
 	const FILL_ATTEMPTS = 3;
 	const RECORDED_NEW   = 'new';
 	const RECORDED_MOVED = 'moved';
@@ -103,13 +102,6 @@ class Archive {
 		}
 		$this->write( $this->update_row( $row, $changes ), null );
 		return self::RECORDED_MOVED;
-	}
-
-	/** True when the Reddit API has listed the item for that source (export marks don't count). */
-	public function is_known( string $fullname, string $source ): bool {
-		self::check_source( $source );
-		$row = $this->row( $fullname );
-		return $row && null !== $row->{"{$source}_first_seen"};
 	}
 
 	/** Record an export mark. True if it created a new bare link. */
@@ -220,12 +212,6 @@ class Archive {
 			$this->db->prepare( 'SELECT post_id FROM ' . Storage::table( 'items' ) . ' WHERE user_id = %d AND fullname = %s', $this->user_id, $fullname )
 		);
 		return $id ? $id : null;
-	}
-
-	/** @return list<string> Sources the item came from: API-seen or export-marked. */
-	public function sources( string $fullname ): array {
-		$row = $this->row( $fullname );
-		return $row ? self::row_sources( $row ) : array();
 	}
 
 	/** Imported items queue images only when saved, or for upvotes when the user's setting is on. */

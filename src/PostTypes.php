@@ -11,6 +11,7 @@ class PostTypes {
 	const SUBREDDIT = 'reddit_subreddit';
 	const SOURCE    = 'reddit_source';
 	const KIND      = 'reddit_kind';
+	const TAXONOMIES = array( self::SUBREDDIT, self::SOURCE, self::KIND );
 
 	public static function register(): void {
 		register_post_type(
@@ -51,7 +52,7 @@ class PostTypes {
 				),
 				// No editor: items aren't edited by hand, and an editor would make autosaves.
 				'supports'            => array( 'title', 'author' ),
-				'taxonomies'          => array( self::SUBREDDIT, self::SOURCE, self::KIND ),
+				'taxonomies'          => self::TAXONOMIES,
 			)
 		);
 

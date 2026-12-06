@@ -24,7 +24,7 @@ class Client {
 	 * @throws RedditError
 	 */
 	public function exchange( string $code ): void {
-		$token                      = $this->token_request(
+		$token   = $this->token_request(
 			array(
 				'grant_type'   => 'authorization_code',
 				'code'         => $code,
@@ -51,15 +51,7 @@ class Client {
 
 	/** @throws RedditError On any failure, including a 401: this runs before the account is trusted. */
 	private function whoami( string $access ): array {
-		$response = wp_remote_get(
-			self::API_HOST . '/api/v1/me?raw_json=1',
-			array(
-				'timeout'     => 20,
-				'redirection' => 0,
-				'user-agent'  => $this->user_agent(),
-				'headers'     => array( 'Authorization' => 'Bearer ' . $access ),
-			)
-		);
+		$response = wp_remote_get( self::API_HOST . '/api/v1/me?raw_json=1', $this->args( array( 'Authorization' => 'Bearer ' . $access ) ) );
 		if ( is_wp_error( $response ) ) {
 			throw new RedditError( 'Could not reach Reddit: ' . $response->get_error_message() );
 		}
@@ -91,15 +83,7 @@ class Client {
 		$url = add_query_arg( array( 'raw_json' => 1 ) + $params, self::API_HOST . $path );
 		// A 401 may only mean the cached token expired early: refresh once and retry once.
 		for ( $attempt = 0; ; $attempt++ ) {
-			$response = wp_remote_get(
-				$url,
-				array(
-					'timeout'     => 20,
-					'redirection' => 0,
-					'user-agent'  => $this->user_agent(),
-					'headers'     => array( 'Authorization' => 'Bearer ' . $this->access_token() ),
-				)
-			);
+			$response = wp_remote_get( $url, $this->args( array( 'Authorization' => 'Bearer ' . $this->access_token() ) ) );
 			if ( is_wp_error( $response ) ) {
 				throw new RedditError( 'Could not reach Reddit: ' . $response->get_error_message() );
 			}
@@ -126,6 +110,21 @@ class Client {
 			$reset = $reset > 0 ? $reset : 60;
 			set_transient( $limit_key, time() + $reset, $reset );
 		}
+		return self::decode( $response );
+	}
+
+	/** Request arguments for every call to Reddit: no redirects, so a token never follows one off Reddit. */
+	private function args( array $headers ): array {
+		return array(
+			'timeout'     => 20,
+			'redirection' => 0,
+			'user-agent'  => $this->user_agent(),
+			'headers'     => $headers,
+		);
+	}
+
+	/** @throws RedditError When the body isn't a JSON object or array. */
+	private static function decode( array $response ): array {
 		$data = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( ! is_array( $data ) ) {
 			throw new RedditError( 'Reddit sent something that is not JSON.' );
@@ -179,17 +178,9 @@ class Client {
 	 * @throws RedditError On network failures and 5xx.
 	 */
 	private function token_request( array $body ): array {
-		$response = wp_remote_post(
-			self::TOKEN_URL,
-			array(
-				'timeout'     => 20,
-				'redirection' => 0,
-				'user-agent'  => $this->user_agent(),
-				// An installed app has no secret: Basic auth with an empty password.
-				'headers'    => array( 'Authorization' => 'Basic ' . base64_encode( $this->account->client_id . ':' ) ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
-				'body'       => $body,
-			)
-		);
+		// An installed app has no secret: Basic auth with an empty password.
+		$auth     = array( 'Authorization' => 'Basic ' . base64_encode( $this->account->client_id . ':' ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+		$response = wp_remote_post( self::TOKEN_URL, $this->args( $auth ) + array( 'body' => $body ) );
 		if ( is_wp_error( $response ) ) {
 			throw new RedditError( 'Could not reach Reddit: ' . $response->get_error_message() );
 		}
@@ -203,10 +194,7 @@ class Client {
 		if ( 200 !== $status ) {
 			throw new RedditError( "Reddit answered HTTP $status." );
 		}
-		$data = json_decode( wp_remote_retrieve_body( $response ), true );
-		if ( ! is_array( $data ) ) {
-			throw new RedditError( 'Reddit sent something that is not JSON.' );
-		}
+		$data = self::decode( $response );
 		if ( isset( $data['error'] ) || empty( $data['access_token'] ) ) {
 			throw new AuthFailed( 'Reddit refused the login.' );
 		}

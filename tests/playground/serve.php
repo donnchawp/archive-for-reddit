@@ -137,7 +137,7 @@ function afr_probe_route( $answer ) {
 }
 delete_transient( Settings::EXPOSED_TRANSIENT );
 $fake = afr_probe_route( [ 200, 'probe' ] );
-check( 'exposure check is exposed when the probe URL answers 200', Settings::EXPOSED === Settings::images_exposure() && true === Settings::images_exposed() && is_file( MediaQueue::root() . '/' . Settings::PROBE_FILE ) );
+check( 'exposure check is exposed when the probe URL answers 200', Settings::EXPOSED === Settings::images_exposure() && is_file( MediaQueue::root() . '/' . Settings::PROBE_FILE ) );
 $fake->remove();
 $fake = afr_probe_route( [ 403, '' ] );
 check( 'the answer is cached, not asked again', Settings::EXPOSED === Settings::images_exposure() && 0 === count( $fake->requests ) );
@@ -145,14 +145,14 @@ foreach ( [ 401, 403, 404 ] as $code ) {
 	delete_transient( Settings::EXPOSED_TRANSIENT );
 	$fake->remove();
 	$fake = afr_probe_route( [ $code, '' ] );
-	check( "a $code for the probe means protected", Settings::PROTECTED === Settings::images_exposure() && false === Settings::images_exposed(), $code );
+	check( "a $code for the probe means protected", Settings::PROTECTED === Settings::images_exposure(), $code );
 }
 check( 'the probe is a HEAD request that follows redirects and verifies certificates as WordPress does for loopback', 'HEAD' === $fake->requests[0]['args']['method'] && 3 === $fake->requests[0]['args']['redirection'] && 5 === $fake->requests[0]['args']['timeout'] && false === $fake->requests[0]['args']['sslverify'] );
 foreach ( [ 'a 301 left unresolved' => [ 301, '' ], 'a 500' => [ 500, '' ], 'a transport error' => new WP_Error( 'x', 'no route' ) ] as $label => $answer ) {
 	delete_transient( Settings::EXPOSED_TRANSIENT );
 	$fake->remove();
 	$fake = afr_probe_route( $answer );
-	check( "$label means it could not be checked, and is not reported as protected", Settings::UNKNOWN === Settings::images_exposure() && false === Settings::images_exposed(), $label );
+	check( "$label means it could not be checked, and is not reported as protected", Settings::UNKNOWN === Settings::images_exposure(), $label );
 }
 $fake->remove();
 

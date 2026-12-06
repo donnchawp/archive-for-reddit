@@ -142,9 +142,8 @@ class Cli {
 		$ids = isset( $assoc_args['user'] ) ? array( self::resolve_user( (string) $assoc_args['user'] ) ) : Runner::candidates();
 		foreach ( $ids as $user_id ) {
 			$account = Account::get( $user_id );
-			$user    = get_userdata( $user_id );
 			// Only these fields: the account also holds the refresh token.
-			self::say( sprintf( 'User %d (%s)', $user_id, $user ? $user->user_login : '?' ) );
+			self::say( self::label( $user_id ) );
 			foreach (
 				array(
 					'items'           => self::count( 'items', $user_id, '' ),
@@ -186,11 +185,16 @@ class Cli {
 		} while ( 0 === $budget && ! $result->finished );
 
 		$locked = in_array( Runner::LOCKED, $errors, true );
-		$user   = get_userdata( $user_id );
-		self::say( sprintf( 'User %d (%s): %d processed, %s.', $user_id, $user ? $user->user_login : '?', $done, $locked ? 'skipped (locked)' : ( $result->finished ? 'nothing left' : 'more to do' ) ) );
+		self::say( sprintf( '%s: %d processed, %s.', self::label( $user_id ), $done, $locked ? 'skipped (locked)' : ( $result->finished ? 'nothing left' : 'more to do' ) ) );
 		foreach ( array_unique( $errors ) as $error ) {
 			self::say( '  ' . $error );
 		}
+	}
+
+	/** "User 12 (login)", or "User 12 (?)" for a user who is gone. */
+	private static function label( int $user_id ): string {
+		$user = get_userdata( $user_id );
+		return sprintf( 'User %d (%s)', $user_id, $user ? $user->user_login : '?' );
 	}
 
 	/** A user with the capability, by ID or login. */

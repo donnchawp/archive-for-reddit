@@ -113,9 +113,8 @@ class Lifecycle {
 		}
 		self::delete_posts( $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_type = %s", PostTypes::ITEM ) ) );
 
-		$taxonomies = array( PostTypes::SUBREDDIT, PostTypes::SOURCE, PostTypes::KIND );
-		$in         = implode( ',', array_fill( 0, count( $taxonomies ), '%s' ) );
-		$terms      = $wpdb->get_results( $wpdb->prepare( "SELECT term_id, term_taxonomy_id FROM $wpdb->term_taxonomy WHERE taxonomy IN ($in)", ...$taxonomies ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$in    = implode( ',', array_fill( 0, count( PostTypes::TAXONOMIES ), '%s' ) );
+		$terms = $wpdb->get_results( $wpdb->prepare( "SELECT term_id, term_taxonomy_id FROM $wpdb->term_taxonomy WHERE taxonomy IN ($in)", ...PostTypes::TAXONOMIES ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 		foreach ( array_chunk( $terms, 500 ) as $chunk ) {
 			$term_ids = implode( ',', array_map( 'intval', wp_list_pluck( $chunk, 'term_id' ) ) );
 			$tt_ids   = implode( ',', array_map( 'intval', wp_list_pluck( $chunk, 'term_taxonomy_id' ) ) );
@@ -124,7 +123,7 @@ class Lifecycle {
 			$wpdb->query( "DELETE FROM $wpdb->termmeta WHERE term_id IN ($term_ids)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->query( "DELETE FROM $wpdb->terms WHERE term_id IN ($term_ids)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		}
-		foreach ( $taxonomies as $taxonomy ) {
+		foreach ( PostTypes::TAXONOMIES as $taxonomy ) {
 			clean_taxonomy_cache( $taxonomy );
 		}
 
@@ -156,7 +155,7 @@ class Lifecycle {
 	 */
 	private static function delete_posts( array $ids ): void {
 		global $wpdb;
-		$taxonomies = "'" . implode( "','", array( PostTypes::SUBREDDIT, PostTypes::SOURCE, PostTypes::KIND ) ) . "'";
+		$taxonomies = implode( ',', array_fill( 0, count( PostTypes::TAXONOMIES ), '%s' ) );
 		foreach ( array_chunk( array_map( 'intval', $ids ), 500 ) as $chunk ) {
 			$revisions = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_type = 'revision' AND post_parent IN (" . implode( ',', $chunk ) . ')' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$chunk     = array_merge( $chunk, array_map( 'intval', $revisions ) );
@@ -164,7 +163,7 @@ class Lifecycle {
 			array_map( 'clean_post_cache', $chunk );
 			$in = implode( ',', $chunk );
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- integers and constants only.
-			$wpdb->query( "DELETE tr FROM $wpdb->term_relationships tr JOIN $wpdb->term_taxonomy tt ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tt.taxonomy IN ($taxonomies) AND tr.object_id IN ($in)" );
+			$wpdb->query( $wpdb->prepare( "DELETE tr FROM $wpdb->term_relationships tr JOIN $wpdb->term_taxonomy tt ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tt.taxonomy IN ($taxonomies) AND tr.object_id IN ($in)", ...PostTypes::TAXONOMIES ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 			$wpdb->query( "DELETE FROM $wpdb->postmeta WHERE post_id IN ($in)" );
 			$wpdb->query( "DELETE FROM $wpdb->posts WHERE ID IN ($in)" );
 			// phpcs:enable

@@ -24,13 +24,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<?php ArchiveForReddit\Settings::view( 'account', get_defined_vars() ); ?>
 
 	<?php
-	/**
-	 * Further per-user sections: the export upload form, the CSV download link and the image
-	 * folder warning are added here by later features.
-	 *
-	 * @param int $user_id The user viewing the page.
-	 */
-	do_action( 'afr_settings_sections', get_current_user_id() );
+	ArchiveForReddit\Settings::render_files( get_current_user_id() );
+	ArchiveForReddit\Settings::render_import( get_current_user_id() );
 	?>
 
 	<?php

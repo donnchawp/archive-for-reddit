@@ -211,7 +211,8 @@ class Query {
 				'subreddit' => self::term_names( $post->ID, PostTypes::SUBREDDIT )[0] ?? '',
 				'author'    => (string) get_post_meta( $post->ID, '_afr_author', true ),
 				'title'     => $post->post_title,
-				'body'      => $post->post_content,
+				// Runs of blank lines shown as one.
+				'body'      => trim( preg_replace( "/\n\s*\n(\s*\n)+/", "\n\n", $post->post_content ) ),
 				'permalink' => (string) get_post_meta( $post->ID, '_afr_permalink', true ),
 				'url'       => $url,
 				'outside'   => Links::outside( $kind, $url ),
@@ -255,7 +256,7 @@ class Query {
 			if ( ! preg_match( '#^https?://#i', $row->url ) && ! ( 'done' === $row->status && $row->local_path ) ) {
 				continue;
 			}
-			$by_item[ $row->fullname ][] = 'done' === $row->status && $row->local_path ? ImageServer::url( $user_id, $row->local_path ) : $row->url;
+			$by_item[ $row->fullname ][] = 'done' === $row->status && $row->local_path ? ImageServer::url( $row->local_path ) : $row->url;
 		}
 		return $by_item;
 	}

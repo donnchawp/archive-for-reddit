@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<h2><?php echo esc_html( $item->title ); ?></h2>
 	<?php include __DIR__ . '/meta.php'; ?>
 	<?php if ( '' !== $item->body ) : ?>
-		<div class="afr-body"><?php echo esc_html( trim( preg_replace( "/\n\s*\n(\s*\n)+/", "\n\n", $item->body ) ) ); ?></div>
+		<div class="afr-body"><?php echo esc_html( $item->body ); ?></div>
 	<?php endif; ?>
 	<p class="afr-link">
 		<a href="<?php echo esc_url( $item->permalink ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Open on Reddit ↗', 'archive-for-reddit' ); ?></a>

@@ -119,7 +119,7 @@ class Migrate {
 	private function item( array $row, array $media, int $last_sort ): int {
 		$data = json_decode( (string) $row['raw_json'], true );
 		$seen = array();
-		foreach ( array( 'upvoted', 'saved' ) as $source ) {
+		foreach ( Archive::SOURCES as $source ) {
 			$text = (string) $row[ "{$source}_first_seen" ];
 			if ( '' === $text ) {
 				continue;

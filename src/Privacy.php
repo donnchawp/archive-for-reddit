@@ -26,7 +26,7 @@ class Privacy {
 
 	/** Tools → Export writes every custom taxonomy's terms: the subreddit names every user archived. */
 	public static function hide_item_terms( array $clauses ): array {
-		$clauses['where'] .= " AND tt.taxonomy NOT IN ('" . implode( "','", array( PostTypes::SUBREDDIT, PostTypes::SOURCE, PostTypes::KIND ) ) . "')";
+		$clauses['where'] .= " AND tt.taxonomy NOT IN ('" . implode( "','", PostTypes::TAXONOMIES ) . "')";
 		return $clauses;
 	}
 
@@ -116,12 +116,11 @@ class Privacy {
 		}
 		// With no post type, a query on an item taxonomy is a query for items.
 		if ( empty( $types ) ) {
-			$taxonomies = array( PostTypes::SUBREDDIT, PostTypes::SOURCE, PostTypes::KIND );
-			if ( in_array( $query->get( 'taxonomy' ), $taxonomies, true ) ) {
+			if ( in_array( $query->get( 'taxonomy' ), PostTypes::TAXONOMIES, true ) ) {
 				return true;
 			}
 			foreach ( (array) $query->get( 'tax_query' ) as $clause ) {
-				if ( is_array( $clause ) && isset( $clause['taxonomy'] ) && in_array( $clause['taxonomy'], $taxonomies, true ) ) {
+				if ( is_array( $clause ) && isset( $clause['taxonomy'] ) && in_array( $clause['taxonomy'], PostTypes::TAXONOMIES, true ) ) {
 					return true;
 				}
 			}

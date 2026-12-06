@@ -71,7 +71,7 @@ check(
 	$p
 );
 check( 'recording the same item for the same source again is not new', false === $a->record_api( afr_item( 'aaa' ), 'saved', '2026-03-02 12:00:00', 0 ) );
-check( 'a second source on a known item adds the source', true === $a->record_api( afr_item( 'aaa' ), 'upvoted', '2026-03-02 12:00:00', 0 ) && [ 'saved', 'upvoted' ] === afr_terms( $p->ID, PostTypes::SOURCE ) && [ 'saved', 'upvoted' ] === $a->sources( 't3_aaa' ) );
+check( 'a second source on a known item adds the source', true === $a->record_api( afr_item( 'aaa' ), 'upvoted', '2026-03-02 12:00:00', 0 ) && [ 'saved', 'upvoted' ] === afr_terms( $p->ID, PostTypes::SOURCE ) );
 check( 'the earliest api sort time wins', '2026-03-01 12:00:00' === get_post( $p->ID )->post_date_gmt );
 
 $u2 = afr_user();
@@ -105,7 +105,7 @@ $made   = $a3->mark_exported( $ex3, '2026-03-05 10:00:00' );
 $pc     = afr_post( $u3, 't3_ccc' );
 check(
 	'export mark on an existing item adds the source and doesn\'t move post_date',
-	false === $made && [ 'saved', 'upvoted' ] === afr_terms( $pc->ID, PostTypes::SOURCE ) && [ 'saved', 'upvoted' ] === $a3->sources( 't3_ccc' ) && '2026-03-01 11:59:55' === $pc->post_date_gmt,
+	false === $made && [ 'saved', 'upvoted' ] === afr_terms( $pc->ID, PostTypes::SOURCE ) &&'2026-03-01 11:59:55' === $pc->post_date_gmt,
 	[ $made, $pc->post_date_gmt ]
 );
 check( 'export mark does not count as api first-seen', true === $a3->record_api( afr_item( 'ccc' ), 'upvoted', '2026-03-09 00:00:00', 0 ) && '2026-03-01 11:59:55' === get_post( $pc->ID )->post_date_gmt );
@@ -119,12 +119,12 @@ foreach ( [ 'p0', 'p1', 'p2' ] as $i => $id ) {
 $dates = array_map( fn( $id ) => afr_post( $u4, "t3_$id" )->post_date_gmt, [ 'p0', 'p1', 'p2' ] );
 check( 'same-run items keep listing order', $dates[0] > $dates[1] && $dates[1] > $dates[2], $dates );
 
-// is_known.
+// API sightings.
 $u5 = afr_user();
 $a5 = new Archive( $u5 );
 $a5->mark_exported( new ExportRef( 't3_kkk', 'post', 'saved', 'https://www.reddit.com/r/x/comments/kkk/k/' ), '2026-03-05 10:00:00' );
 $a5->record_api( afr_item( 'lll' ), 'saved', $run, 0 );
-check( 'is_known ignores export marks', ! $a5->is_known( 't3_kkk', 'saved' ) && $a5->is_known( 't3_lll', 'saved' ) && ! $a5->is_known( 't3_lll', 'upvoted' ) );
+check( 'an export mark is not an API sighting', null === afr_row( $u5, 't3_kkk' )->saved_first_seen && null !== afr_row( $u5, 't3_lll' )->saved_first_seen && null === afr_row( $u5, 't3_lll' )->upvoted_first_seen );
 
 // Fill.
 $a5->record_api( afr_item( 'fff' ), 'saved', $run, 3 );
