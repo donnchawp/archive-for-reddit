@@ -24,5 +24,6 @@ class Plugin {
 			$admin->add_cap( self::CAP );
 		}
 		Storage::install();
+		Uploads::protect();
 	}
 }

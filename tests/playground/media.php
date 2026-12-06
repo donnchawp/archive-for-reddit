@@ -1,0 +1,131 @@
+<?php
+/**
+ * Image download job checks against fake_reddit(): where files land, what counts as a failed attempt,
+ * rate limits and the one-download-a-second pace. Required from smoke.php after fill.php (uses afr_user()).
+ * Runs with no current user.
+ */
+
+use ArchiveForReddit\{Archive, MediaQueue, Storage};
+use ArchiveForReddit\Jobs\Media;
+
+wp_set_current_user( 0 );
+
+function afr_media_run( int $user, float $deadline = 0.0 ) {
+	return ( new Media( new MediaQueue( $user ), $user ) )->run( $deadline ?: microtime( true ) + 60 );
+}
+
+function afr_media_row( int $user, string $fullname, int $n = 1 ): ?object {
+	global $wpdb;
+	return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . Storage::table( 'media' ) . ' WHERE user_id = %d AND fullname = %s AND n = %d', $user, $fullname, $n ) );
+}
+
+function afr_media_dir( int $user ): string {
+	return wp_upload_dir()['basedir'] . "/archive-for-reddit/$user";
+}
+
+$jpeg = "\xFF\xD8\xFF\xE0 fake jpeg bytes";
+
+// a download lands under <user>/<fullname>/<n>.<ext>
+$m1 = afr_user();
+( new MediaQueue( $m1 ) )->add( 't3_abc', [ 'https://i.redd.it/abc.jpeg' ] );
+$fake   = fake_reddit( [ 'i.redd.it/abc.jpeg' => [ 200, $jpeg, [ 'Content-Type' => 'image/jpeg' ] ] ] );
+$result = afr_media_run( $m1 );
+$row    = afr_media_row( $m1, 't3_abc' );
+$file   = afr_media_dir( $m1 ) . '/t3_abc/1.jpg';
+check(
+	'downloads to <user>/<fullname>/<n>.jpg and marks done',
+	'done' === $row->status && "$m1/t3_abc/1.jpg" === $row->local_path && $jpeg === (string) @file_get_contents( $file )
+		&& [ 'index.php' ] !== [] && [] === glob( afr_media_dir( $m1 ) . '/t3_abc/.part-*' ) && $result->finished && 1 === $result->done,
+	[ $row, $result ]
+);
+$req = $fake->requests[0]['args'];
+check( 'the download streams to a file, follows redirects and has a timeout', ! empty( $req['stream'] ) && ! empty( $req['filename'] ) && 5 === $req['redirection'] && 30 === (int) $req['timeout'], $req );
+$fake->remove();
+
+// the extension comes from the content type when the URL has none
+$m2 = afr_user();
+( new MediaQueue( $m2 ) )->add( 't3_png', [ 'https://i.redd.it/noext' ] );
+$fake = fake_reddit( [ 'i.redd.it/noext' => [ 200, 'png', [ 'Content-Type' => 'image/png; charset=binary' ] ] ] );
+afr_media_run( $m2 );
+check( 'an extension-less URL takes its extension from the content type', "$m2/t3_png/1.png" === afr_media_row( $m2, 't3_png' )->local_path );
+$fake->remove();
+
+// not an image
+$m3 = afr_user();
+( new MediaQueue( $m3 ) )->add( 't3_html', [ 'https://i.imgur.com/page.jpg' ] );
+$fake   = fake_reddit( [ 'i.imgur.com/page.jpg' => [ 200, '<html>', [ 'Content-Type' => 'text/html' ] ] ] );
+$result = afr_media_run( $m3 );
+$row    = afr_media_row( $m3, 't3_html' );
+check(
+	'html 200 is a failed attempt and saves nothing',
+	1 === (int) $row->attempts && 'pending' === $row->status && ! is_dir( afr_media_dir( $m3 ) . '/t3_html' ) && ! $result->finished,
+	[ $row, glob( afr_media_dir( $m3 ) . '/*/*' ) ]
+);
+check( 'a failing image is tried once per run', 1 === $fake->count( 'i.imgur.com/page.jpg' ), $fake->count( 'i.imgur.com/page.jpg' ) );
+afr_media_run( $m3 );
+afr_media_run( $m3 );
+$result = afr_media_run( $m3 );
+check( 'an image that fails three times is given up on', 'failed' === afr_media_row( $m3, 't3_html' )->status && $result->finished && 3 === $fake->count( 'i.imgur.com/page.jpg' ) );
+$fake->remove();
+
+// imgur's removed placeholder
+$m4 = afr_user();
+( new MediaQueue( $m4 ) )->add( 't3_gone', [ 'https://i.imgur.com/gone.jpg' ] );
+$fake = fake_reddit( [ 'i.imgur.com/gone.jpg' => [ 200, 'placeholder', [ 'Content-Type' => 'image/png' ], 'https://i.imgur.com/removed.png' ] ] );
+afr_media_run( $m4 );
+$row = afr_media_row( $m4, 't3_gone' );
+check( 'imgur removed.png redirect is a failed attempt', 1 === (int) $row->attempts && 'done' !== $row->status && ! is_dir( afr_media_dir( $m4 ) . '/t3_gone' ), $row );
+$fake->remove();
+
+// 404 and transport errors
+$m5 = afr_user();
+( new MediaQueue( $m5 ) )->add( 't3_404', [ 'https://i.redd.it/404.jpg', 'https://i.redd.it/err.jpg' ] );
+$fake = fake_reddit( [ 'i.redd.it/404.jpg' => [ 404, 'nope', [ 'Content-Type' => 'image/jpeg' ] ], 'i.redd.it/err.jpg' => new WP_Error( 'http_request_failed', 'timeout' ) ] );
+afr_media_run( $m5 );
+check( 'an HTTP error or a transport error is a failed attempt', 1 === (int) afr_media_row( $m5, 't3_404', 1 )->attempts && 1 === (int) afr_media_row( $m5, 't3_404', 2 )->attempts );
+$fake->remove();
+
+// too big
+$m6 = afr_user();
+( new MediaQueue( $m6 ) )->add( 't3_big', [ 'https://i.redd.it/big.jpg' ] );
+$fake = fake_reddit( [ 'i.redd.it/big.jpg' => [ 200, str_repeat( 'x', Media::MAX_BYTES + 1 ), [ 'Content-Type' => 'image/jpeg' ] ] ] );
+afr_media_run( $m6 );
+check( 'an image over 50 MB is a failed attempt and leaves no file', 1 === (int) afr_media_row( $m6, 't3_big' )->attempts && ! is_dir( afr_media_dir( $m6 ) . '/t3_big' ) );
+$fake->remove();
+
+// rate limit
+$m7 = afr_user();
+( new MediaQueue( $m7 ) )->add( 't3_rl', [ 'https://i.redd.it/rl.jpg' ] );
+$fake   = fake_reddit( [ 'i.redd.it/rl.jpg' => [ 429, '', [ 'Retry-After' => '120' ] ] ] );
+$result = afr_media_run( $m7 );
+check( '429 with Retry-After 120 returns wait 120 and doesn\'t count an attempt', 120 === $result->wait_seconds && ! $result->finished && 0 === (int) afr_media_row( $m7, 't3_rl' )->attempts, $result );
+$fake->remove();
+$fake   = fake_reddit( [ 'i.redd.it/rl.jpg' => [ 503, '' ] ] );
+$result = afr_media_run( $m7 );
+check( '503 without Retry-After waits 60', 60 === $result->wait_seconds && 0 === (int) afr_media_row( $m7, 't3_rl' )->attempts, $result );
+$fake->remove();
+
+// pacing
+$m8   = afr_user();
+$times = [];
+( new MediaQueue( $m8 ) )->add( 't3_pace', [ 'https://i.redd.it/p1.jpg', 'https://i.redd.it/p2.jpg' ] );
+$ok   = function () use ( &$times, $jpeg ) {
+	return function () use ( &$times, $jpeg ) {
+		$times[] = microtime( true );
+		return [ 200, $jpeg, [ 'Content-Type' => 'image/jpeg' ] ];
+	};
+};
+$fake = fake_reddit( [ 'i.redd.it/p1.jpg' => $ok(), 'i.redd.it/p2.jpg' => $ok() ] );
+afr_media_run( $m8 );
+check( 'two downloads are at least a second apart', 2 === count( $times ) && $times[1] - $times[0] >= 1.0, $times );
+$fake->remove();
+
+// the gap holds across runs, and a deadline that can't fit the next slot sends nothing
+$times = [];
+( new MediaQueue( $m8 ) )->add( 't3_pace2', [ 'https://i.redd.it/p3.jpg' ] );
+$fake   = fake_reddit( [ 'i.redd.it/p3.jpg' => $ok() ] );
+$result = afr_media_run( $m8, microtime( true ) + 0.1 );
+check( 'a deadline too close for the next slot sends no request and leaves the image pending', ! $result->finished && [] === $times && 'pending' === afr_media_row( $m8, 't3_pace2' )->status, $times );
+afr_media_run( $m8 );
+check( 'the next run downloads it', 1 === count( $times ) && 'done' === afr_media_row( $m8, 't3_pace2' )->status );
+$fake->remove();

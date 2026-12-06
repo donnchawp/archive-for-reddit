@@ -1,0 +1,127 @@
+<?php
+namespace ArchiveForReddit\Jobs;
+
+use ArchiveForReddit\{Archive, Storage};
+use ArchiveForReddit\Export\ExportReader;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Imports a Reddit data export as bare links, a batch at a time so a big one survives short runs.
+ * Safe to call again with the same zip: progress is kept, and the zip's hash is recorded (and the zip
+ * deleted) only when every row is in.
+ */
+class Import {
+	const BATCH = 100;
+	/** User meta: paths of uploaded exports waiting to be imported. The runner takes them from here. */
+	const PENDING_META = 'afr_pending_imports';
+	/** User meta: for an export part way through, hash => counts so far and how many rows are done. */
+	const PROGRESS_META = 'afr_import_progress';
+
+	private Archive $archive;
+	private int $user_id;
+	private \Closure $clock;
+
+	/** @param ?\Closure $clock Returns the time like microtime(true); tests pass their own. */
+	public function __construct( Archive $archive, int $user_id, ?\Closure $clock = null ) {
+		$this->archive = $archive;
+		$this->user_id = $user_id;
+		$this->clock   = $clock ?? static fn(): float => microtime( true );
+	}
+
+	/** @param float $deadline Same clock as above: no further batch starts after it. */
+	public function run( string $zip_path, float $deadline ): JobResult {
+		try {
+			$export = ExportReader::read( $zip_path );
+		} catch ( \RuntimeException $e ) {
+			// Retrying won't make it a zip: drop it so the runner doesn't loop on it.
+			$this->discard( $zip_path );
+			return new JobResult( 0, true, null, array( $e->getMessage() ) );
+		}
+		if ( self::imported( $this->user_id, $export->hash ) ) {
+			$this->discard( $zip_path );
+			return new JobResult( 0, true );
+		}
+
+		$all      = get_user_meta( $this->user_id, self::PROGRESS_META, true );
+		$all      = is_array( $all ) ? $all : array();
+		$progress = ( $all[ $export->hash ] ?? array() ) + array( 'offset' => 0, 'new' => 0, 'already' => 0, 'at' => gmdate( 'Y-m-d H:i:s' ) );
+		$total    = count( $export->refs );
+		$done     = 0;
+
+		while ( $progress['offset'] < $total ) {
+			if ( ( $this->clock )() >= $deadline ) {
+				$all[ $export->hash ] = $progress;
+				update_user_meta( $this->user_id, self::PROGRESS_META, $all );
+				return new JobResult( $done, false );
+			}
+			foreach ( array_slice( $export->refs, $progress['offset'], self::BATCH ) as $ref ) {
+				$this->archive->mark_exported( $ref, $progress['at'] ) ? ++$progress['new'] : ++$progress['already'];
+				++$progress['offset'];
+				++$done;
+			}
+		}
+
+		global $wpdb;
+		$wpdb->insert(
+			Storage::table( 'imports' ),
+			array(
+				'user_id'     => $this->user_id,
+				'hash'        => $export->hash,
+				'imported_at' => $progress['at'],
+				'summary'     => wp_json_encode(
+					array(
+						'read'     => $total,
+						'new'      => $progress['new'],
+						'already'  => $progress['already'],
+						'skipped'  => $export->skipped,
+						'warnings' => $export->warnings,
+					)
+				),
+			)
+		);
+		unset( $all[ $export->hash ] );
+		$all ? update_user_meta( $this->user_id, self::PROGRESS_META, $all ) : delete_user_meta( $this->user_id, self::PROGRESS_META );
+		$this->discard( $zip_path );
+		return new JobResult( $done, true );
+	}
+
+	public static function imported( int $user_id, string $hash ): bool {
+		global $wpdb;
+		return (bool) $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM ' . Storage::table( 'imports' ) . ' WHERE user_id = %d AND hash = %s', $user_id, $hash ) );
+	}
+
+	/** @return ?array{read:int,new:int,already:int,skipped:array<string,int>,warnings:list<string>,at:string} */
+	public static function last_summary( int $user_id ): ?array {
+		global $wpdb;
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT summary, imported_at FROM ' . Storage::table( 'imports' ) . ' WHERE user_id = %d ORDER BY imported_at DESC LIMIT 1', $user_id ) );
+		if ( ! $row ) {
+			return null;
+		}
+		$summary = json_decode( (string) $row->summary, true );
+		return is_array( $summary ) ? $summary + array( 'at' => $row->imported_at ) : null;
+	}
+
+	/** @return list<string> */
+	public static function pending( int $user_id ): array {
+		$paths = get_user_meta( $user_id, self::PENDING_META, true );
+		return is_array( $paths ) ? array_values( $paths ) : array();
+	}
+
+	public static function queue( int $user_id, string $zip_path ): void {
+		$paths = self::pending( $user_id );
+		if ( ! in_array( $zip_path, $paths, true ) ) {
+			$paths[] = $zip_path;
+			update_user_meta( $user_id, self::PENDING_META, $paths );
+		}
+	}
+
+	/** Takes the zip off the queue and deletes it. */
+	private function discard( string $zip_path ): void {
+		$paths = array_values( array_diff( self::pending( $this->user_id ), array( $zip_path ) ) );
+		$paths ? update_user_meta( $this->user_id, self::PENDING_META, $paths ) : delete_user_meta( $this->user_id, self::PENDING_META );
+		wp_delete_file( $zip_path );
+	}
+}

@@ -25,8 +25,9 @@ function check( string $name, bool $ok, $detail = '' ) {
 /**
  * Stands in for Reddit's HTTP API: a pre_http_request filter answering from canned routes, so no test
  * reaches the network. Routes are keyed by "host/path" (or a bare "/path" for any host); a value is
- * [ status, body (array -> JSON, string as is), headers ] or a callable( $url, $args, $n ) returning
- * one, where $n counts earlier calls to that route. Unrouted requests fail with a WP_Error.
+ * [ status, body (array -> JSON, string as is), headers, final URL ] or a callable( $url, $args, $n ) returning
+ * one, where $n counts earlier calls to that route. A request with 'stream' and 'filename' gets the body written to
+ * that file, and the final URL (default: the requested one) is what a redirect would have ended on. Unrouted requests fail with a WP_Error.
  * Keep the returned object: ->requests lists every request seen, ->count( $route ), ->remove().
  */
 class Fake_Reddit {
@@ -51,14 +52,26 @@ class Fake_Reddit {
 			if ( $route instanceof WP_Error ) {
 				return $route;
 			}
-			[ $status, $body, $headers ] = $route + [ 200, '', [] ];
-			return [
-				'headers'  => new WpOrg\Requests\Utility\CaseInsensitiveDictionary( $headers ),
-				'body'     => is_array( $body ) ? wp_json_encode( $body ) : (string) $body,
+			[ $status, $body, $headers, $final ] = $route + [ 200, '', [], $url ];
+			$body     = is_array( $body ) ? wp_json_encode( $body ) : (string) $body;
+			$filename = ! empty( $args['stream'] ) && ! empty( $args['filename'] ) ? $args['filename'] : null;
+			if ( $filename ) {
+				file_put_contents( $filename, $body );
+			}
+			$dictionary       = new WpOrg\Requests\Utility\CaseInsensitiveDictionary( $headers );
+			$raw              = new WpOrg\Requests\Response();
+			$raw->url         = $final;
+			$raw->status_code = $status;
+			$raw->headers     = new WpOrg\Requests\Response\Headers( $headers );
+			$response         = [
+				'headers'  => $dictionary,
+				'body'     => $filename ? '' : $body,
 				'response' => [ 'code' => $status, 'message' => get_status_header_desc( $status ) ],
 				'cookies'  => [],
-				'filename' => null,
+				'filename' => $filename,
 			];
+			$response['http_response'] = new WP_HTTP_Requests_Response( $raw, (string) $filename );
+			return $response;
 		};
 		add_filter( 'pre_http_request', $this->filter, 10, 3 );
 	}

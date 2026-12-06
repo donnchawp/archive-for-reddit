@@ -19,15 +19,20 @@ class Settings {
 			'connected'    => __( 'Connected to Reddit.', 'archive-for-reddit' ),
 			'disconnected' => __( 'Disconnected from Reddit. Your archive is kept.', 'archive-for-reddit' ),
 			'site_saved'   => __( 'Site settings saved.', 'archive-for-reddit' ),
+			'import_queued'  => __( 'Export uploaded. It will be imported in the background.', 'archive-for-reddit' ),
+			'import_known'   => __( 'That export was already imported.', 'archive-for-reddit' ),
+			'import_not_zip' => __( 'That file is not a zip. Upload the .zip you downloaded from Reddit.', 'archive-for-reddit' ),
+			'import_failed'  => __( 'The upload failed. Check the file size against the limit shown below, or use WP-CLI.', 'archive-for-reddit' ),
 		);
 	}
 
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
-		foreach ( array( 'connect', 'paste', 'disconnect', 'options', 'site' ) as $action ) {
+		foreach ( array( 'connect', 'paste', 'disconnect', 'options', 'site', 'import' ) as $action ) {
 			add_action( 'admin_post_afr_' . $action, array( self::class, 'handle_' . $action ) );
 		}
+		add_action( 'afr_settings_sections', array( self::class, 'render_import' ) );
 	}
 
 	public static function url( string $notice = '' ): string {
@@ -58,11 +63,25 @@ class Settings {
 			'pending'        => Callback::pending( $user_id ),
 			'callback_url'   => App::url( 'callback' ),
 			'notice'         => $notices[ $notice ] ?? '',
+			'notice_type'    => in_array( $notice, array( 'import_not_zip', 'import_failed' ), true ) ? 'error' : 'success',
 			'is_site_admin'  => current_user_can( 'manage_options' ),
 			'granted_roles'  => self::granted_roles(),
 			'remove_on_uninstall' => (bool) get_option( Plugin::OPTION_REMOVE_ON_UNINSTALL ),
 		);
 		self::view( 'settings', $vars );
+	}
+
+	/** The export upload section, added to the page through afr_settings_sections. */
+	public static function render_import( int $user_id ): void {
+		self::view(
+			'import',
+			array(
+				'post_url'   => admin_url( 'admin-post.php' ),
+				'max_upload' => size_format( wp_max_upload_size() ),
+				'last'       => Jobs\Import::last_summary( $user_id ),
+				'waiting'    => count( Jobs\Import::pending( $user_id ) ),
+			)
+		);
 	}
 
 	/** Includes templates/admin/$name.php with $vars as local variables. */
@@ -113,6 +132,30 @@ class Settings {
 			}
 		}
 		update_option( Plugin::OPTION_REMOVE_ON_UNINSTALL, $remove_on_uninstall ? 1 : 0, false );
+	}
+
+	/**
+	 * Keeps an uploaded export for the background import: copies it under the user's private folder
+	 * and queues it. Returns the notice to show.
+	 */
+	public static function store_import( int $user_id, string $path, string $name ): string {
+		$zip = new \ZipArchive();
+		if ( 'zip' !== strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ) || true !== $zip->open( $path, \ZipArchive::RDONLY ) || 0 === $zip->numFiles ) {
+			return 'import_not_zip';
+		}
+		$zip->close();
+		$hash = (string) hash_file( 'sha256', $path );
+		if ( Jobs\Import::imported( $user_id, $hash ) ) {
+			return 'import_known';
+		}
+		Uploads::protect();
+		$dir = Uploads::imports_dir( $user_id );
+		$dest = "$dir/$hash.zip";
+		if ( ! wp_mkdir_p( $dir ) || ( ! is_file( $dest ) && ! copy( $path, $dest ) ) ) {
+			return 'import_failed';
+		}
+		Jobs\Import::queue( $user_id, $dest );
+		return 'import_queued';
 	}
 
 	/* admin-post handlers. */
@@ -178,5 +221,15 @@ class Settings {
 		$roles = isset( $_POST['roles'] ) && is_array( $_POST['roles'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['roles'] ) ) : array();
 		self::save_site( $roles, '' !== self::post( 'remove_on_uninstall' ) );
 		self::back( 'site_saved' );
+	}
+
+	public static function handle_import(): void {
+		self::guard( 'afr_import' );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput -- guard() ran first; the name only picks the extension and the temp file is checked below.
+		$file = $_FILES['export'] ?? null;
+		if ( ! is_array( $file ) || UPLOAD_ERR_OK !== ( $file['error'] ?? UPLOAD_ERR_NO_FILE ) || ! is_uploaded_file( (string) $file['tmp_name'] ) ) {
+			self::back( 'import_failed' );
+		}
+		self::back( self::store_import( get_current_user_id(), (string) $file['tmp_name'], sanitize_file_name( (string) $file['name'] ) ) );
 	}
 }

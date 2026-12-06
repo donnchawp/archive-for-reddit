@@ -16,9 +16,9 @@ class Lifecycle {
 	 * Every per-user meta key the plugin keeps. A new one goes here, and in ARCHIVE_USER_META_KEYS when it
 	 * describes the archive rather than the Reddit login: removal and uninstall both work from this list.
 	 */
-	const USER_META_KEYS = array( Account::META, Archive::BACKLOG_CURSOR_META );
+	const USER_META_KEYS = array( Account::META, Archive::BACKLOG_CURSOR_META, Jobs\Import::PENDING_META, Jobs\Import::PROGRESS_META );
 	/** The keys that go with the user's archive (and so also when they leave a site). */
-	const ARCHIVE_USER_META_KEYS = array( Archive::BACKLOG_CURSOR_META );
+	const ARCHIVE_USER_META_KEYS = array( Archive::BACKLOG_CURSOR_META, Jobs\Import::PENDING_META, Jobs\Import::PROGRESS_META );
 
 	public static function register(): void {
 		// Both fire before core reassigns the user's posts (wp_delete_user, remove_user_from_blog),
