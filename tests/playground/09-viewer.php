@@ -265,8 +265,8 @@ check(
 $evil_page = substr( $evil_html, (int) strpos( $evil_html, '<div class="afr">' ), (int) strpos( $evil_html, '</dialog>' ) - (int) strpos( $evil_html, '<div class="afr">' ) );
 $inline    = '/<style|<script|\son[a-z]+="|\sstyle="/i';
 check(
-	'the page loads its own stylesheet and script, versioned, with nothing inline',
-	preg_match( '#assets/viewer\.css\?ver=' . preg_quote( ARCHIVE_FOR_REDDIT_VERSION, '#' ) . '#', $evil_html ) && preg_match( '#assets/viewer\.js\?ver=' . preg_quote( ARCHIVE_FOR_REDDIT_VERSION, '#' ) . '#', $evil_html )
+	'the page loads its own stylesheet and script, versioned by their contents, with nothing inline',
+	str_contains( $evil_html, 'assets/viewer.css?ver=' . ArchiveForReddit\Assets::version( ARCHIVE_FOR_REDDIT_DIR . 'assets/viewer.css' ) . '"' ) && str_contains( $evil_html, 'assets/viewer.js?ver=' . ArchiveForReddit\Assets::version( ARCHIVE_FOR_REDDIT_DIR . 'assets/viewer.js' ) . '"' )
 		&& ! preg_match( $inline, $evil_page ),
 	preg_match( $inline, $evil_page, $m, PREG_OFFSET_CAPTURE ) ? substr( $evil_page, max( 0, $m[0][1] - 100 ), 300 ) : implode( ' | ', array_slice( array_filter( explode( "\n", $evil_html ), fn( $l ) => str_contains( $l, 'viewer' ) ), 0, 4 ) )
 );

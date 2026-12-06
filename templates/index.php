@@ -3,7 +3,7 @@
  * The archive viewer: one page of the current user's items, filters beside it. State lives in the
  * query string, so reload, Back and links work without JavaScript.
  */
-use ArchiveForReddit\{App, CsvExport, Plugin, Query, Settings, ViewState};
+use ArchiveForReddit\{App, Assets, CsvExport, Plugin, Query, Settings, ViewState};
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -27,8 +27,8 @@ $link    = fn( array $change ): string => esc_url( add_query_arg( rawurlencode_d
 $gallery = 'gallery' === $state->view;
 $nothing = 0 === $page->total && ! $state->is_filtered() && 0 === Query::count( $user_id, ViewState::from_query( array() ) );
 
-wp_app_enqueue_style( 'afr-viewer', plugins_url( 'assets/viewer.css', ARCHIVE_FOR_REDDIT_FILE ), array(), ARCHIVE_FOR_REDDIT_VERSION, App::URL_PATH );
-wp_app_enqueue_script( 'afr-viewer', plugins_url( 'assets/viewer.js', ARCHIVE_FOR_REDDIT_FILE ), array(), ARCHIVE_FOR_REDDIT_VERSION, true, App::URL_PATH );
+wp_app_enqueue_style( 'afr-viewer', plugins_url( 'assets/viewer.css', ARCHIVE_FOR_REDDIT_FILE ), array(), Assets::version( ARCHIVE_FOR_REDDIT_DIR . 'assets/viewer.css' ), App::URL_PATH );
+wp_app_enqueue_script( 'afr-viewer', plugins_url( 'assets/viewer.js', ARCHIVE_FOR_REDDIT_FILE ), array(), Assets::version( ARCHIVE_FOR_REDDIT_DIR . 'assets/viewer.js' ), true, App::URL_PATH );
 ?>
 <!DOCTYPE html>
 <html <?php wp_app_language_attributes(); ?>>

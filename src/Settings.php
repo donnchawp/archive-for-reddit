@@ -56,7 +56,7 @@ class Settings {
 
 	public static function enqueue( string $hook ): void {
 		if ( 'tools_page_' . self::PAGE === $hook ) {
-			wp_enqueue_style( 'afr-admin', plugins_url( 'assets/admin.css', ARCHIVE_FOR_REDDIT_FILE ), array(), ARCHIVE_FOR_REDDIT_VERSION );
+			wp_enqueue_style( 'afr-admin', plugins_url( 'assets/admin.css', ARCHIVE_FOR_REDDIT_FILE ), array(), Assets::version( ARCHIVE_FOR_REDDIT_DIR . 'assets/admin.css' ) );
 		}
 	}
 
