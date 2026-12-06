@@ -7,7 +7,8 @@ final class Item {
 	const FULLNAME = 't[13]_[a-z0-9]+';
 
 	public static function is_valid_fullname( string $fullname ): bool {
-		return 1 === preg_match( '/^' . self::FULLNAME . '$/', $fullname );
+		// \z, not $: $ also matches before a trailing newline.
+		return 1 === preg_match( '/^' . self::FULLNAME . '\z/', $fullname );
 	}
 
 	/** 'comment' for a t1_ fullname, else 'post'. */

@@ -36,4 +36,7 @@ $raw = child( 'self_post' );
 unset( $raw['data']['created_utc'] );
 check( 'missing created_utc is null, not zero', null === Item::from_child( $raw )->created_utc );
 
+// A fullname names a folder that is written to and deleted: a trailing newline must not pass.
+check( 'a fullname with a trailing newline is not valid', Item::is_valid_fullname( 't3_abc' ) && ! Item::is_valid_fullname( "t3_abc\n" ) );
+
 finish();
