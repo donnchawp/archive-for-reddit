@@ -11,8 +11,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Settings {
 	const PAGE = 'reddit-archive';
-	/** Site transient: whether the image folder answers direct requests ('1' or '0'). */
+	/** Site transient: what a direct request to the image folder got (EXPOSED, PROTECTED or UNKNOWN). */
 	const EXPOSED_TRANSIENT = 'afr_images_exposed';
+	const EXPOSED           = 'exposed';
+	const PROTECTED         = 'protected';
+	const UNKNOWN           = 'unknown';
 	const PROBE_FILE        = 'afr-probe.txt';
 	/** The nginx rule that keeps direct requests out; Apache is covered by the .htaccess the plugin writes. */
 	const NGINX_RULE = 'location ^~ /wp-content/uploads/archive-for-reddit/ { deny all; }';
@@ -97,7 +100,9 @@ class Settings {
 			'files',
 			array(
 				'csv_url'     => App::url( CsvExport::PATH ),
-				'exposed'     => self::images_exposed(),
+				// Only someone who can change the server is told about it (and the probe isn't run for anyone else).
+				'exposure'    => current_user_can( 'manage_options' ) ? self::images_exposure() : self::PROTECTED,
+				'plain_permalinks' => '' === (string) get_option( 'permalink_structure' ),
 				'nginx_rule'  => self::NGINX_RULE,
 				'recheck_url' => admin_url( 'admin-post.php' ),
 			)
@@ -106,27 +111,36 @@ class Settings {
 
 	/**
 	 * Whether a request straight to a file in uploads/archive-for-reddit/ gets through. Writes a small probe
-	 * file there and asks for it; 200 means the web server isn't keeping the folder private. The answer is
-	 * kept for 12 hours (an inconclusive one for an hour) so the settings page stays quick.
+	 * file there and asks for it, following redirects: 200 is EXPOSED; 401, 403 and 404 are PROTECTED; anything
+	 * else, or no answer at all (no loopback, a firewall, a bad certificate), is UNKNOWN. Kept for 12 hours
+	 * (UNKNOWN for an hour) so the settings page stays quick.
 	 */
-	public static function images_exposed(): bool {
+	public static function images_exposure(): string {
 		$cached = get_transient( self::EXPOSED_TRANSIENT );
-		if ( false !== $cached ) {
-			return '1' === $cached;
+		if ( in_array( $cached, array( self::EXPOSED, self::PROTECTED, self::UNKNOWN ), true ) ) {
+			return $cached;
 		}
 		Uploads::protect();
 		$probe = MediaQueue::root() . '/' . self::PROBE_FILE;
 		if ( ! is_file( $probe ) ) {
 			file_put_contents( $probe, "Archive for Reddit: if you can read this in a browser, the folder is not private.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- a few bytes at a fixed path.
 		}
-		$response = wp_remote_head( wp_upload_dir( null, false )['baseurl'] . '/archive-for-reddit/' . self::PROBE_FILE, array( 'timeout' => 5, 'redirection' => 0 ) );
-		if ( is_wp_error( $response ) ) {
-			set_transient( self::EXPOSED_TRANSIENT, '0', HOUR_IN_SECONDS );
-			return false;
-		}
-		$exposed = 200 === (int) wp_remote_retrieve_response_code( $response );
-		set_transient( self::EXPOSED_TRANSIENT, $exposed ? '1' : '0', 12 * HOUR_IN_SECONDS );
-		return $exposed;
+		$response = wp_remote_head(
+			wp_upload_dir( null, false )['baseurl'] . '/archive-for-reddit/' . self::PROBE_FILE,
+			array(
+				'timeout'     => 5,
+				'redirection' => 3,
+				'sslverify'   => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter for requests to this site.
+			)
+		);
+		$code  = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+		$state = 200 === $code ? self::EXPOSED : ( in_array( $code, array( 401, 403, 404 ), true ) ? self::PROTECTED : self::UNKNOWN );
+		set_transient( self::EXPOSED_TRANSIENT, $state, self::UNKNOWN === $state ? HOUR_IN_SECONDS : 12 * HOUR_IN_SECONDS );
+		return $state;
+	}
+
+	public static function images_exposed(): bool {
+		return self::EXPOSED === self::images_exposure();
 	}
 
 	/** Forgets the exposure answer and removes the probe file. */
@@ -278,7 +292,7 @@ class Settings {
 	}
 
 	public static function handle_recheck(): void {
-		self::guard( 'afr_recheck' );
+		self::guard( 'afr_recheck', 'manage_options' );
 		delete_transient( self::EXPOSED_TRANSIENT );
 		self::back();
 	}

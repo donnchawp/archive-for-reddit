@@ -34,6 +34,22 @@ class App extends BaseApp {
 		return home_url( '/' . self::URL_PATH . '/' . ltrim( $path, '/' ) );
 	}
 
+	/**
+	 * The request path below the site's home, without slashes at the ends: from WordPress's own parse when
+	 * permalinks are pretty, else from the URL (plain permalinks leave $wp->request empty).
+	 */
+	public static function request_path(): string {
+		global $wp;
+		$path = trim( (string) ( $wp->request ?? '' ), '/' );
+		if ( '' !== $path ) {
+			return $path;
+		}
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- only its path is compared.
+		$uri  = trim( (string) wp_parse_url( (string) wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ), PHP_URL_PATH ), '/' );
+		$home = trim( (string) wp_parse_url( home_url(), PHP_URL_PATH ), '/' );
+		return '' !== $home && str_starts_with( $uri . '/', $home . '/' ) ? trim( substr( $uri, strlen( $home ) ), '/' ) : $uri;
+	}
+
 	public function init() {
 		PostTypes::register();
 		parent::init();

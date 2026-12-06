@@ -52,16 +52,13 @@ class CsvExport {
 
 	/** Sends the current user's CSV as a download, then ends the request. */
 	public static function maybe_serve(): void {
-		global $wp;
-		if ( App::URL_PATH . '/' . self::PATH !== trim( (string) ( $wp->request ?? '' ), '/' ) ) {
+		if ( App::URL_PATH . '/' . self::PATH !== App::request_path() ) {
 			return;
 		}
 		if ( ! current_user_can( Plugin::CAP ) ) {
 			wp_die( esc_html__( 'You are not allowed to download this archive.', 'archive-for-reddit' ), '', array( 'response' => 403 ) );
 		}
-		while ( ob_get_level() ) {
-			ob_end_clean();
-		}
+		Uploads::prepare_download();
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="reddit-archive.csv"' );

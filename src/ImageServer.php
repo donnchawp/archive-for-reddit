@@ -20,7 +20,7 @@ class ImageServer {
 		'webp' => 'image/webp',
 	);
 	/** <user_id>/<fullname>/<n>.<ext>, as MediaQueue::done stores it. */
-	const PATH_PATTERN = '#^(\d+)/(t[13]_[a-z0-9]+)/(\d+)\.([a-z]+)$#';
+	const PATH_PATTERN = '#^(\d+)/(t[13]_[a-z0-9]+)/(\d+)\.([a-z]+)\z#';
 
 	/** @param string $relative_path Relative to uploads/archive-for-reddit/: <user_id>/<fullname>/<n>.<ext>. */
 	public static function url( int $user_id, string $relative_path ): string {
@@ -33,17 +33,17 @@ class ImageServer {
 
 	/** On /reddit-archive/image/…: sends the image or an error, then ends the request. */
 	public static function maybe_serve(): void {
-		global $wp;
 		$prefix  = App::URL_PATH . '/image/';
-		$request = trim( (string) ( $wp->request ?? '' ), '/' );
+		$request = App::request_path();
 		if ( ! str_starts_with( $request, $prefix ) ) {
 			return;
 		}
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- compared as a date, never output.
 		$since    = isset( $_SERVER['HTTP_IF_MODIFIED_SINCE'] ) ? (string) wp_unslash( $_SERVER['HTTP_IF_MODIFIED_SINCE'] ) : '';
 		$response = self::respond( get_current_user_id(), rawurldecode( substr( $request, strlen( $prefix ) ) ), $since );
-		while ( ob_get_level() ) {
-			ob_end_clean();
+		if ( 200 === $response['status'] && ! Uploads::prepare_download() ) {
+			// Compression would make Content-Length wrong: let the server work out the length.
+			unset( $response['headers']['Content-Length'] );
 		}
 		status_header( $response['status'] );
 		foreach ( $response['headers'] as $name => $value ) {

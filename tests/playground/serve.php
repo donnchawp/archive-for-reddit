@@ -4,7 +4,7 @@
  * after viewer.php (uses afr_user(), afr_item(), afr_viewer_user()).
  */
 
-use ArchiveForReddit\{Archive, CsvExport, ImageServer, MediaQueue, Settings, Plugin};
+use ArchiveForReddit\{App, Archive, CsvExport, ImageServer, MediaQueue, Settings, Plugin};
 
 wp_set_current_user( 0 );
 
@@ -51,7 +51,7 @@ $since = ImageServer::respond( $sa, $path, $mine['headers']['Last-Modified'] );
 check( 'an unchanged image answers 304 without a body', 304 === $since['status'] && null === $since['file'], $since );
 
 foreach ( [ "$sa/../$sb/t3_pic/1.jpg", "$sa/t3_pic/../../x.jpg", "../$path", "$sa/t3_pic/1.jpg/../1.jpg", "$sa/t3_pic/1.php" ] as $bad ) {
-	check( "path $bad is refused", 200 !== ImageServer::respond( $sa, $bad )['status'] );
+	check( "path $bad is refused", 404 === ImageServer::respond( $sa, $bad )['status'] );
 }
 
 // user 1 against /12/…: the folder name is a string prefix of the other's
@@ -80,14 +80,14 @@ unlink( $secret );
 // CSV
 $ca = afr_viewer_user();
 $cb = afr_viewer_user();
-( new Archive( $ca ) )->record_api( afr_item( 'c1', [ 'title' => '=1+1', 'subreddit' => 'Mine' ] ), 'saved', '2026-03-01 12:00:00', 0 );
+( new Archive( $ca ) )->record_api( afr_item( 'c1', [ 'title' => '=1+1', 'subreddit' => '@sub', 'author' => '+evil' ] ), 'saved', '2026-03-01 12:00:00', 0 );
 ( new Archive( $ca ) )->record_api( afr_item( 'c2', [ 'title' => 'Mine two' ], 't1' ), 'upvoted', '2026-03-01 12:00:00', 1 );
 ( new Archive( $cb ) )->record_api( afr_item( 'c3', [ 'title' => 'Theirs' ] ), 'saved', '2026-03-01 12:00:00', 0 );
 $fh = fopen( 'php://memory', 'w+' );
 $n  = CsvExport::write( $fh, $ca );
 rewind( $fh );
 $csv  = stream_get_contents( $fh );
-$rows = array_map( 'str_getcsv', array_filter( explode( "\n", substr( $csv, 3 ) ) ) );
+$rows = array_map( fn( $line ) => str_getcsv( $line, ',', '"', '' ), array_filter( explode( "\n", substr( $csv, 3 ) ) ) );
 check(
 	'CSV contains only the user\'s items with a BOM',
 	2 === $n && str_starts_with( $csv, "\xEF\xBB\xBF" ) && ! str_contains( $csv, 'Theirs' ) && str_contains( $csv, 't3_c1' ) && str_contains( $csv, 't1_c2' )
@@ -95,16 +95,93 @@ check(
 	$csv
 );
 check( 'a CSV title starting with = is quoted against formulas', str_contains( $csv, "'=1+1" ) && ! preg_match( '/(^|,)"?=1\+1/m', $csv ), $csv );
+check( 'a CSV author or subreddit that looks like a formula is quoted too', str_contains( $csv, "'+evil" ) && str_contains( $csv, "'@sub" ), $csv );
 
-// exposure check
-$fake = fake_reddit( [ '/wp-content/uploads/archive-for-reddit/' . Settings::PROBE_FILE => [ 200, 'probe' ] ] );
+// the download route: who may have it, with pretty and with plain permalinks
+$nocap = afr_user();
+$die   = function () {
+	return function ( $message, $title = '', $args = [] ) {
+		throw new RuntimeException( 'die:' . ( is_array( $args ) ? ( $args['response'] ?? 0 ) : $args ) );
+	};
+};
+add_filter( 'wp_die_handler', $die );
+global $wp;
+$old_request = $wp->request ?? null;
+$old_uri     = $_SERVER['REQUEST_URI'] ?? null;
+function afr_csv_route( int $user, string $request, string $uri ): string {
+	global $wp, $out;
+	wp_set_current_user( 0 );
+	wp_set_current_user( $user );
+	$wp->request            = $request;
+	$_SERVER['REQUEST_URI'] = $uri;
+	// If the route starts a download it ends the request (exit): this line then stays as the failure.
+	$out[] = "FAIL the CSV route for $uri sent a download instead of returning";
+	try {
+		CsvExport::maybe_serve();
+	} catch ( RuntimeException $e ) {
+		array_pop( $out );
+		return $e->getMessage();
+	}
+	array_pop( $out );
+	return 'passed';
+}
+check( 'a user without the capability gets 403 from the CSV route', 'die:403' === afr_csv_route( $nocap, 'reddit-archive/export.csv', '/reddit-archive/export.csv' ) );
+check( 'with plain permalinks the CSV route still answers on the request path', 'die:403' === afr_csv_route( $nocap, '', '/reddit-archive/export.csv?x=1' ) );
+check( 'other paths are left alone', 'passed' === afr_csv_route( $nocap, 'some/page', '/some/page' ) );
+$wp->request = $old_request;
+if ( null !== $old_uri ) {
+	$_SERVER['REQUEST_URI'] = $old_uri;
+}
+remove_filter( 'wp_die_handler', $die );
+wp_set_current_user( 0 );
+
+// exposure check: exposed, protected, or couldn't tell
+function afr_probe_route( $answer ) {
+	return fake_reddit( [ '/wp-content/uploads/archive-for-reddit/' . Settings::PROBE_FILE => $answer ] );
+}
 delete_transient( Settings::EXPOSED_TRANSIENT );
-check( 'exposure check is true when the probe URL answers 200', true === Settings::images_exposed() && is_file( MediaQueue::root() . '/' . Settings::PROBE_FILE ) );
+$fake = afr_probe_route( [ 200, 'probe' ] );
+check( 'exposure check is exposed when the probe URL answers 200', Settings::EXPOSED === Settings::images_exposure() && true === Settings::images_exposed() && is_file( MediaQueue::root() . '/' . Settings::PROBE_FILE ) );
 $fake->remove();
-$fake = fake_reddit( [ '/wp-content/uploads/archive-for-reddit/' . Settings::PROBE_FILE => [ 403, '' ] ] );
-check( 'the answer is cached, not asked again', true === Settings::images_exposed() && 0 === count( $fake->requests ) );
-delete_transient( Settings::EXPOSED_TRANSIENT );
-check( 'exposure check is false when the probe URL is refused', false === Settings::images_exposed() && 'HEAD' === $fake->requests[0]['args']['method'] );
+$fake = afr_probe_route( [ 403, '' ] );
+check( 'the answer is cached, not asked again', Settings::EXPOSED === Settings::images_exposure() && 0 === count( $fake->requests ) );
+foreach ( [ 401, 403, 404 ] as $code ) {
+	delete_transient( Settings::EXPOSED_TRANSIENT );
+	$fake->remove();
+	$fake = afr_probe_route( [ $code, '' ] );
+	check( "a $code for the probe means protected", Settings::PROTECTED === Settings::images_exposure() && false === Settings::images_exposed(), $code );
+}
+check( 'the probe is a HEAD request that follows redirects and verifies certificates as WordPress does for loopback', 'HEAD' === $fake->requests[0]['args']['method'] && 3 === $fake->requests[0]['args']['redirection'] && 5 === $fake->requests[0]['args']['timeout'] && false === $fake->requests[0]['args']['sslverify'] );
+foreach ( [ 'a 301 left unresolved' => [ 301, '' ], 'a 500' => [ 500, '' ], 'a transport error' => new WP_Error( 'x', 'no route' ) ] as $label => $answer ) {
+	delete_transient( Settings::EXPOSED_TRANSIENT );
+	$fake->remove();
+	$fake = afr_probe_route( $answer );
+	check( "$label means it could not be checked, and is not reported as protected", Settings::UNKNOWN === Settings::images_exposure() && false === Settings::images_exposed(), $label );
+}
 $fake->remove();
+
+// the warning is for people who can change the server
+$files_html = function ( int $user ): string {
+	wp_set_current_user( 0 );
+	wp_set_current_user( $user );
+	ob_start();
+	Settings::render_files( $user );
+	return (string) ob_get_clean();
+};
+set_transient( Settings::EXPOSED_TRANSIENT, Settings::EXPOSED, HOUR_IN_SECONDS );
+$admin_html  = $files_html( $sb_admin );
+$member_html = $files_html( $ca );
+check( 'an administrator sees the nginx rule and Check again when exposed', str_contains( $admin_html, 'deny all' ) && str_contains( $admin_html, 'Check again' ) );
+check( 'a user who is not an administrator sees the CSV link but no server warning', str_contains( $member_html, 'export.csv' ) && ! str_contains( $member_html, 'deny all' ) && ! str_contains( $member_html, 'Check again' ) );
+set_transient( Settings::EXPOSED_TRANSIENT, Settings::UNKNOWN, HOUR_IN_SECONDS );
+$admin_html = $files_html( $sb_admin );
+check( 'when it could not be checked, an administrator gets a neutral note with the rule', str_contains( $admin_html, 'deny all' ) && ! str_contains( $admin_html, 'can be fetched without logging in' ) );
 Settings::forget_exposure_check();
 check( 'uninstall cleanup removes the probe file and the cached answer', ! is_file( MediaQueue::root() . '/' . Settings::PROBE_FILE ) && false === get_transient( Settings::EXPOSED_TRANSIENT ) );
+
+check( 'the viewer toolbar links to the CSV download', str_contains( afr_view( $ca ), App::url( CsvExport::PATH ) ) );
+
+// leave nothing behind
+foreach ( [ $sa, $sb, $ca, $cb, $low, $high ] as $leftover ) {
+	afr_rrmdir( MediaQueue::root() . "/$leftover" );
+}

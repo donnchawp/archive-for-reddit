@@ -3,7 +3,7 @@
  * The archive viewer: one page of the current user's items, filters beside it. State lives in the
  * query string, so reload, Back and links work without JavaScript.
  */
-use ArchiveForReddit\{App, Plugin, Query, Settings, ViewState};
+use ArchiveForReddit\{App, CsvExport, Plugin, Query, Settings, ViewState};
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -63,6 +63,7 @@ wp_app_enqueue_script( 'afr-viewer', plugins_url( 'assets/viewer.js', ARCHIVE_FO
 						<a href="<?php echo $link( array( 'view' => 'list' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $link() escapes. ?>" class="<?php echo $gallery ? '' : 'on'; ?>"<?php echo $gallery ? '' : ' aria-current="page"'; ?>><?php esc_html_e( 'List', 'archive-for-reddit' ); ?></a>
 						<a href="<?php echo $link( array( 'view' => 'gallery' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $link() escapes. ?>" class="<?php echo $gallery ? 'on' : ''; ?>"<?php echo $gallery ? ' aria-current="page"' : ''; ?>><?php esc_html_e( 'Gallery', 'archive-for-reddit' ); ?></a>
 					</nav>
+					<a class="afr-csv" href="<?php echo esc_url( App::url( CsvExport::PATH ) ); ?>"><?php esc_html_e( 'Download CSV', 'archive-for-reddit' ); ?></a>
 					<span class="afr-count">
 						<?php
 						/* translators: %s: number of items */

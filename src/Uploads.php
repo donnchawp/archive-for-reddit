@@ -20,6 +20,19 @@ class Uploads {
 	}
 
 	/**
+	 * Gets the output ready for a file download: no compression, no buffers in the way. Returns whether the
+	 * bytes will go out as they are (false: compression is still on, so a Content-Length would be wrong).
+	 * Buffers that can't be removed are left alone rather than looped on.
+	 */
+	public static function prepare_download(): bool {
+		// phpcs:ignore WordPress.PHP.IniSet.Risky -- this response only, and only to stop it being compressed.
+		@ini_set( 'zlib.output_compression', 'Off' );
+		while ( ob_get_level() && @ob_end_clean() ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a buffer that can't be removed returns false.
+		}
+		return ! filter_var( ini_get( 'zlib.output_compression' ), FILTER_VALIDATE_BOOLEAN );
+	}
+
+	/**
 	 * Makes uploads/archive-for-reddit/ refuse direct requests: Apache honours the .htaccess, and the
 	 * index.php stops directory listings elsewhere. Servers that ignore .htaccess (nginx) need their
 	 * own rule. Run on activation and before anything is written there.

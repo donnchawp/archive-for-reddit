@@ -89,3 +89,4 @@
 	.afr-side { position: static; max-height: none; }
 	.afr-lb { grid-template-columns: 1fr; grid-template-rows: 60% 40%; }
 }
+.afr-csv { margin-left: auto; font-size: 13px; }
