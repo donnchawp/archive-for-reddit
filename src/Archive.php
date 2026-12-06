@@ -16,6 +16,8 @@ class Archive {
 	/** The order listings are synced in. */
 	const SOURCES_ORDER = array( 'upvoted', 'saved' );
 	const FILL_ATTEMPTS = 3;
+	/** User meta holding where the upvote-image backlog scan stopped; it belongs to the archive, not the login. */
+	const BACKLOG_CURSOR_META = '_afr_backlog_cursor';
 
 	private int $user_id;
 	private \wpdb $db;
@@ -231,14 +233,14 @@ class Archive {
 
 	/** Where the last backlog scan stopped (an items row id); 0 when it has not started. */
 	public function backlog_cursor(): int {
-		return (int) get_user_meta( $this->user_id, '_afr_backlog_cursor', true );
+		return (int) get_user_meta( $this->user_id, self::BACKLOG_CURSOR_META, true );
 	}
 
 	public function set_backlog_cursor( int $id ): void {
 		if ( $id > 0 ) {
-			update_user_meta( $this->user_id, '_afr_backlog_cursor', $id );
+			update_user_meta( $this->user_id, self::BACKLOG_CURSOR_META, $id );
 		} else {
-			delete_user_meta( $this->user_id, '_afr_backlog_cursor' );
+			delete_user_meta( $this->user_id, self::BACKLOG_CURSOR_META );
 		}
 	}
 

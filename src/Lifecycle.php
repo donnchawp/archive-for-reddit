@@ -12,6 +12,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Lifecycle {
 	const TABLES = array( 'items', 'media', 'listing_state', 'imports' );
+	/**
+	 * Every per-user meta key the plugin keeps. A new one goes here, and in ARCHIVE_USER_META_KEYS when it
+	 * describes the archive rather than the Reddit login: removal and uninstall both work from this list.
+	 */
+	const USER_META_KEYS = array( Account::META, Archive::BACKLOG_CURSOR_META );
+	/** The keys that go with the user's archive (and so also when they leave a site). */
+	const ARCHIVE_USER_META_KEYS = array( Archive::BACKLOG_CURSOR_META );
 
 	public static function register(): void {
 		// Both fire before core reassigns the user's posts (wp_delete_user, remove_user_from_blog),
@@ -36,6 +43,9 @@ class Lifecycle {
 			$wpdb->delete( Storage::table( $table ), array( 'user_id' => $user_id ) );
 		}
 		self::delete_dir( MediaQueue::root() . '/' . $user_id );
+		foreach ( self::ARCHIVE_USER_META_KEYS as $key ) {
+			delete_user_meta( $user_id, $key );
+		}
 	}
 
 	/** The user's Reddit login, login attempt, cached access token and rate-limit mark. */
@@ -43,7 +53,9 @@ class Lifecycle {
 		if ( $user_id <= 0 ) {
 			return;
 		}
-		delete_user_meta( $user_id, Account::META );
+		foreach ( self::USER_META_KEYS as $key ) {
+			delete_user_meta( $user_id, $key );
+		}
 		delete_transient( Account::token_transient( $user_id ) );
 		delete_transient( Callback::transient( $user_id ) );
 		delete_transient( Account::ratelimit_transient( $user_id ) );
@@ -99,6 +111,9 @@ class Lifecycle {
 		self::delete_dir( MediaQueue::root() );
 		foreach ( get_users( array( 'meta_key' => Account::META, 'fields' => 'ID', 'number' => -1 ) ) as $user_id ) { // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
 			self::delete_user_login( (int) $user_id );
+		}
+		foreach ( self::USER_META_KEYS as $key ) {
+			delete_metadata( 'user', 0, $key, '', true );
 		}
 		foreach ( wp_roles()->role_objects as $role ) {
 			$role->remove_cap( Plugin::CAP );

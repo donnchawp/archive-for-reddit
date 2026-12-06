@@ -150,7 +150,9 @@ function afr_revisions_of( array $post_ids ): int {
 
 $owner_items = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_type = %s AND post_author = %d", PostTypes::ITEM, $owner ) );
 $autosaved   = afr_autosave( get_post( $owner_items[0] ) );
+update_user_meta( $owner, Archive::BACKLOG_CURSOR_META, 42 );
 wp_delete_user( $owner, $admin );
+check( 'deleting a user removes the backlog cursor', '' === get_user_meta( $owner, Archive::BACKLOG_CURSOR_META, true ) && ! metadata_exists( 'user', $owner, Archive::BACKLOG_CURSOR_META ) );
 check( 'deleting A leaves no autosave of her items to reassign to B', $autosaved > 0 && 0 === afr_revisions_of( $owner_items ) && ! get_post( $autosaved ), [ $autosaved, afr_revisions_of( $owner_items ) ] );
 $left = afr_count( 'items', $owner ) + afr_count( 'media', $owner ) + afr_count( 'listing_state', $owner ) + afr_count( 'imports', $owner );
 check(
@@ -158,6 +160,12 @@ check(
 	1 === afr_owned_items( $admin ) && 0 === afr_owned_items( $owner ) && 0 === $left && ! file_exists( $owner_dir ) && is_dir( $admin_dir ) && 1 === afr_count( 'items', $admin ),
 	[ afr_owned_items( $admin ), $left, file_exists( $owner_dir ) ]
 );
+
+// Leaving a site ends the archive there, so the scan position goes too (the meta is network-wide).
+$leaver = afr_user();
+update_user_meta( $leaver, Archive::BACKLOG_CURSOR_META, 42 );
+do_action( 'remove_user_from_blog', $leaver, get_current_blog_id(), 0 ); // The function itself is multisite-only; this is the hook it fires.
+check( 'removing a user from a site removes the backlog cursor', ! metadata_exists( 'user', $leaver, Archive::BACKLOG_CURSOR_META ) );
 
 // Uninstall, both ways. Last: it drops the tables.
 delete_option( Plugin::OPTION_REMOVE_ON_UNINSTALL );
@@ -167,6 +175,8 @@ Lifecycle::uninstall();
 $login_kept = [ 'refresh_token' => 'x' ] === get_user_meta( $admin, 'afr_account', true ) && 'acc' === get_transient( 'afr_token_' . $admin );
 $kept = 1 === afr_owned_items( $admin ) && 1 === afr_count( 'items', $admin ) && is_dir( $admin_dir );
 update_option( Plugin::OPTION_REMOVE_ON_UNINSTALL, 1 );
+$bystander = afr_user(); // No Reddit login: only the key sweep can find her cursor.
+update_user_meta( $bystander, Archive::BACKLOG_CURSOR_META, 42 );
 $admin_autosave = afr_autosave( $admin_item );
 Lifecycle::uninstall();
 $tables = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix . 'afr_' ) . '%' ) );
@@ -181,3 +191,4 @@ check(
 	'uninstall removes Reddit logins and cached tokens only when remove-on-uninstall is set',
 	$login_kept && '' === get_user_meta( $admin, 'afr_account', true ) && false === get_transient( 'afr_token_' . $admin )
 );
+check( 'uninstall removes the backlog cursor for every user', ! metadata_exists( 'user', $bystander, Archive::BACKLOG_CURSOR_META ) );
