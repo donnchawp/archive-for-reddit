@@ -25,7 +25,11 @@ Two facts shape everything:
 
 ## Goals
 
-- **One archive per WordPress user.** Each user connects their own Reddit
+- **One archive per WordPress user who holds the `use_reddit_archive`
+  capability** (administrators by default; a site setting grants it to
+  other roles). Without it, the settings screen, viewer, cron runs and
+  CLI refuse the user.
+- **One archive per user.** Each user connects their own Reddit
   account, and only they can see their items, in the viewer and in wp-admin.
   Administrators and editors can't see other users' items either.
 - **Sync:** every 6 hours per connected user, fetch new saved and upvoted
@@ -195,8 +199,13 @@ the bookkeeping tables), triggered per user:
 - Triggers: WP-Cron per user, plus `wp archive-for-reddit run [--user=]`
   for real cron on the server (recommended in the README). One job runner
   per user at a time (lock).
-- Reddit rate limit: honour `X-Ratelimit-Remaining`/`Reset`; pause the
-  batch instead of failing.
+- Reddit API rate limit: honour `X-Ratelimit-Remaining`/`Reset`; pause
+  the batch instead of failing. The limit is per Reddit app, so it is
+  shared with any client using the same client ID.
+- Image hosts (`i.redd.it`, `preview.redd.it`, `i.imgur.com`, …) send no
+  rate headers: download at most 1 image per second per user; on 429 or
+  503 stop the media batch and wait `Retry-After` (default 60 s) before the
+  next one. A 429/503 doesn't count as one of the 3 attempts.
 
 ### Import rules
 
