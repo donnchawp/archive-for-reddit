@@ -371,21 +371,38 @@ class Archive {
 		}
 	}
 
-	/** Assign terms by name. Ids are passed explicitly because a numeric name (r/1234) would be read as a term id. */
+	/**
+	 * Assign terms by name, exactly: r/Cork and r/cork are different terms, though the database matches names
+	 * loosely. Ids are passed explicitly because a numeric name (r/1234) would be read as a term id.
+	 */
 	private function set_terms( int $post_id, string $taxonomy, array $names ): void {
 		$ids = array();
 		foreach ( $names as $name ) {
-			$term = get_term_by( 'name', $name, $taxonomy );
-			if ( $term ) {
-				$ids[] = (int) $term->term_id;
-				continue;
+			$similar = get_terms(
+				array(
+					'taxonomy'   => $taxonomy,
+					'name'       => $name,
+					'hide_empty' => false,
+				)
+			);
+			$term_id = 0;
+			foreach ( is_array( $similar ) ? $similar : array() as $term ) {
+				if ( $term->name === $name ) {
+					$term_id = (int) $term->term_id;
+					break;
+				}
 			}
-			$made = wp_insert_term( $name, $taxonomy );
-			if ( is_wp_error( $made ) ) {
-				$made = array( 'term_id' => (int) $made->get_error_data( 'term_exists' ) );
+			if ( ! $term_id ) {
+				// Another spelling of the name would own the slug, and WordPress then calls this one a duplicate.
+				$args = $similar ? array( 'slug' => sanitize_title( $name ) . '-' . substr( md5( $name ), 0, 8 ) ) : array();
+				$made = wp_insert_term( $name, $taxonomy, $args );
+				if ( is_wp_error( $made ) ) {
+					$made = array( 'term_id' => (int) $made->get_error_data( 'term_exists' ) );
+				}
+				$term_id = (int) $made['term_id'];
 			}
-			if ( $made['term_id'] ) {
-				$ids[] = (int) $made['term_id'];
+			if ( $term_id ) {
+				$ids[] = $term_id;
 			}
 		}
 		wp_set_object_terms( $post_id, $ids, $taxonomy );
