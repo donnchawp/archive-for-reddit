@@ -76,7 +76,7 @@ global $wpdb;
 $mrow = fn( string $fullname ) => afr_row( $mu, $fullname );
 check(
 	'migrates items with their first-seen dates and sources',
-	5 === $r1['items'] && 5 === (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Storage::table( 'items' ) . ' WHERE user_id = %d', $mu ) )
+	5 === $r1['items'] && 5 === afr_count( 'items', $mu )
 		&& '2026-03-01 12:00:00' === $mrow( 't3_x' )->saved_first_seen && null === $mrow( 't3_x' )->upvoted_first_seen
 		&& '2026-02-20 09:00:00' === $mrow( 't3_both' )->upvoted_first_seen && '2026-03-05 08:30:00' === $mrow( 't3_both' )->saved_first_seen
 		&& [ 'saved', 'upvoted' ] === afr_terms( afr_post( $mu, 't3_both' )->ID, ArchiveForReddit\PostTypes::SOURCE )

@@ -6,7 +6,7 @@
  * uninstall check drops the tables.
  */
 
-use ArchiveForReddit\{Archive, Lifecycle, MediaQueue, Plugin, PostTypes, Storage};
+use ArchiveForReddit\{Archive, Lifecycle, MediaQueue, Plugin, PostTypes, Storage, Uploads};
 use ArchiveForReddit\Jobs\Import;
 
 require_once ABSPATH . 'wp-admin/includes/admin.php';
@@ -39,26 +39,16 @@ function afr_admin_list(): array {
 }
 
 function afr_media_file( int $user, string $fullname ): string {
-	$dir = wp_upload_dir()['basedir'] . "/archive-for-reddit/$user/$fullname";
+	$dir = Uploads::user_dir( $user ) . "/$fullname";
 	wp_mkdir_p( $dir );
 	file_put_contents( "$dir/1.jpg", 'jpeg' );
 	return "$dir/1.jpg";
-}
-
-function afr_count( string $table, int $user ): int {
-	global $wpdb;
-	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}afr_$table WHERE user_id = %d", $user ) );
 }
 
 /** A per-site user option's key as stored in usermeta on this site. */
 function afr_site_key( string $key ): string {
 	global $wpdb;
 	return $wpdb->get_blog_prefix() . $key;
-}
-
-function afr_owned_items( int $user ): int {
-	global $wpdb;
-	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = %s AND post_author = %d", PostTypes::ITEM, $user ) );
 }
 
 $run = '2026-03-01 12:00:00';
@@ -139,14 +129,13 @@ $pvb_file = afr_media_file( $owner, 't3_pvb' );
 $pvc_file = afr_media_file( $owner, 't3_pvc' );
 wp_delete_post( $archive->post_id( 't3_pvb' ), true );
 global $wpdb;
-$pvb_rows = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}afr_items WHERE user_id = %d AND fullname = 't3_pvb'", $owner ) )
-	+ (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}afr_media WHERE user_id = %d AND fullname = 't3_pvb'", $owner ) );
+$pvb_rows = afr_count( 'items', $owner, 't3_pvb' ) + afr_count( 'media', $owner, 't3_pvb' );
 check( 'deleting one item removes its bookkeeping and media rows and its images, and nothing else', 0 === $pvb_rows && ! file_exists( $pvb_file ) && file_exists( $pvc_file ) && 2 === afr_count( 'items', $owner ) && 1 === afr_count( 'media', $owner ), [ $pvb_rows, afr_count( 'items', $owner ) ] );
 
 // Deleting A and attributing her content to B.
 $archive->set_listing_complete( 'saved', true );
 $wpdb->insert( "{$wpdb->prefix}afr_imports", [ 'user_id' => $owner, 'hash' => 'h1', 'imported_at' => $run ] );
-$owner_dir = wp_upload_dir()['basedir'] . "/archive-for-reddit/$owner";
+$owner_dir = Uploads::user_dir( $owner );
 $admin_dir = dirname( afr_media_file( $admin, 't3_pvz' ) );
 /** An autosave of the item, as the edit screen would make one; made directly if the screen can't. */
 function afr_autosave( WP_Post $post ): int {

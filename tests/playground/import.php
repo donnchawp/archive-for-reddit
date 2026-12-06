@@ -2,7 +2,7 @@
 /**
  * Export import checks: bare links from the fixture export, re-import, resuming in batches, the stored
  * zip hand-off and the protected uploads folder. Required from smoke.php after settings.php; before privacy.php, whose uninstall check drops the tables
- * (uses afr_user(), afr_throws(), afr_row(), afr_post(), afr_import_count()).
+ * (uses afr_user(), afr_throws(), afr_row(), afr_post(), afr_count()).
  */
 
 use ArchiveForReddit\{Archive, Plugin, Settings, Storage, Uploads};
@@ -29,11 +29,6 @@ function afr_import( int $user, string $zip, float $deadline = 0.0 ) {
 	return ( new Import( new Archive( $user ), $user ) )->run( $zip, $deadline ?: microtime( true ) + 60 );
 }
 
-function afr_import_count( string $table, int $user ): int {
-	global $wpdb;
-	return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Storage::table( $table ) . ' WHERE user_id = %d', $user ) );
-}
-
 function afr_import_rows( int $user ): array {
 	global $wpdb;
 	return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . Storage::table( 'imports' ) . ' WHERE user_id = %d', $user ) );
@@ -47,10 +42,10 @@ $row = afr_row( $i1, 't3_1xd5rls' );
 $up  = afr_row( $i1, 't3_1abcde1' );
 check(
 	'importing the fixture export creates bare links for saves and up votes only',
-	$res->finished && 4 === afr_import_count( 'items', $i1 ) && 0 === (int) $row->filled && null !== $row->saved_exported && null === $row->upvoted_exported
+	$res->finished && 4 === afr_count( 'items', $i1 ) && 0 === (int) $row->filled && null !== $row->saved_exported && null === $row->upvoted_exported
 		&& null !== $up->upvoted_exported && null === afr_row( $i1, 't3_1abcde2' ) && null === afr_row( $i1, 't3_1abcde3' ) && null === afr_row( $i1, 't1_c0000002' )
 		&& null !== afr_row( $i1, 't1_c0000001' ) && null !== afr_row( $i1, 't1_19rqtw61s5czk' ),
-	[ $res, afr_import_count( 'items', $i1 ) ]
+	[ $res, afr_count( 'items', $i1 ) ]
 );
 $imports = afr_import_rows( $i1 );
 $summary = json_decode( (string) ( $imports[0]->summary ?? '' ), true );
@@ -62,13 +57,13 @@ check(
 );
 
 // re-import
-$before = [ afr_import_count( 'items', $i1 ), afr_row( $i1, 't3_1xd5rls' )->saved_exported ];
+$before = [ afr_count( 'items', $i1 ), afr_row( $i1, 't3_1xd5rls' )->saved_exported ];
 $again  = afr_export_zip();
 $stored = Import::queue( $i1, $again );
 $res    = afr_import( $i1, $stored );
 check(
 	're-importing the same zip is skipped and changes nothing',
-	$res->finished && 0 === $res->done && 1 === count( afr_import_rows( $i1 ) ) && $before === [ afr_import_count( 'items', $i1 ), afr_row( $i1, 't3_1xd5rls' )->saved_exported ] && ! file_exists( $stored ) && file_exists( $again ),
+	$res->finished && 0 === $res->done && 1 === count( afr_import_rows( $i1 ) ) && $before === [ afr_count( 'items', $i1 ), afr_row( $i1, 't3_1xd5rls' )->saved_exported ] && ! file_exists( $stored ) && file_exists( $again ),
 	[ $res, afr_import_rows( $i1 ) ]
 );
 
@@ -104,20 +99,20 @@ $i3   = afr_user();
 $many = "id,permalink\n" . implode( "\n", array_map( fn( $i ) => "m$i,https://www.reddit.com/r/pics/comments/m$i/t/", range( 1, 450 ) ) ) . "\n";
 $zip3 = Import::queue( $i3, afr_export_zip( [ 'saved_posts.csv' => $many ] ) );
 $res  = afr_import( $i3, $zip3, microtime( true ) - 1 );
-check( 'a passed deadline imports nothing and keeps the zip', ! $res->finished && 0 === afr_import_count( 'items', $i3 ) && file_exists( $zip3 ) && [] === afr_import_rows( $i3 ) );
+check( 'a passed deadline imports nothing and keeps the zip', ! $res->finished && 0 === afr_count( 'items', $i3 ) && file_exists( $zip3 ) && [] === afr_import_rows( $i3 ) );
 // A clock that lets one batch through, then reports the deadline passed.
 $one_batch = function () {
 	static $n = 0;
 	return 0 === $n++ ? 0.0 : 1000.0;
 };
 $res   = ( new Import( new Archive( $i3 ), $i3, $one_batch ) )->run( $zip3, 100.0 );
-$first = afr_import_count( 'items', $i3 );
+$first = afr_count( 'items', $i3 );
 check( 'a run out of time stops after a batch, keeps the zip and records no hash yet', ! $res->finished && $first > 0 && $first < 450 && file_exists( $zip3 ) && [] === afr_import_rows( $i3 ), [ $res, $first ] );
 $res = afr_import( $i3, $zip3 );
 $summary = json_decode( (string) afr_import_rows( $i3 )[0]->summary, true );
 check(
 	'the next call carries on and the summary counts the whole import',
-	$res->finished && 450 === afr_import_count( 'items', $i3 ) && 1 === count( afr_import_rows( $i3 ) ) && 450 === $summary['new'] && 450 === $summary['read'] && ! file_exists( $zip3 ),
+	$res->finished && 450 === afr_count( 'items', $i3 ) && 1 === count( afr_import_rows( $i3 ) ) && 450 === $summary['new'] && 450 === $summary['read'] && ! file_exists( $zip3 ),
 	[ $res, $summary ]
 );
 
@@ -136,7 +131,7 @@ $res     = afr_import( $i3k, $zip3k );
 $summary = json_decode( (string) ( afr_import_rows( $i3k )[0]->summary ?? '' ), true );
 check(
 	'a run killed after two batches resumes where they ended: the next run counts them as its own, not as already archived',
-	$res->finished && 450 === afr_import_count( 'items', $i3k ) && 450 === ( $summary['new'] ?? null ) && 0 === ( $summary['already'] ?? null ),
+	$res->finished && 450 === afr_count( 'items', $i3k ) && 450 === ( $summary['new'] ?? null ) && 0 === ( $summary['already'] ?? null ),
 	[ $res, $summary ]
 );
 
@@ -180,7 +175,7 @@ $outside = afr_export_zip();
 $stored  = Import::queue( $i8, $outside );
 check( 'queueing an outside zip leaves the original file in place', file_exists( $outside ) && str_starts_with( $stored, Uploads::imports_dir( $i8 ) . '/' ) && is_file( $stored ) && [ $stored ] === Import::pending( $i8 ) );
 $res = ( new Import( new Archive( $i8 ), $i8 ) )->run( $outside, microtime( true ) + 60 );
-check( 'import refuses a path outside the user\'s imports folder and doesn\'t delete it', 1 === count( $res->errors ) && file_exists( $outside ) && 0 === afr_import_count( 'items', $i8 ), $res );
+check( 'import refuses a path outside the user\'s imports folder and doesn\'t delete it', 1 === count( $res->errors ) && file_exists( $outside ) && 0 === afr_count( 'items', $i8 ), $res );
 
 // warnings from the reader reach the summary
 $i5  = afr_user();
@@ -203,7 +198,7 @@ check( 'the same zip uploaded twice is queued once', 1 === count( Import::pendin
 check( 'a file that isn\'t a zip is refused', 'import_not_zip' === Settings::store_import( $i6, afr_export_zip(), 'export.csv' ) && 'import_not_zip' === Settings::store_import( $i6, $bad_file = tempnam( sys_get_temp_dir(), 'afr' ), 'x.zip' ) );
 unlink( $bad_file );
 afr_import( $i6, $pending[0] );
-check( 'a finished import leaves the queue', [] === Import::pending( $i6 ) && ! file_exists( $pending[0] ) && 4 === afr_import_count( 'items', $i6 ) );
+check( 'a finished import leaves the queue', [] === Import::pending( $i6 ) && ! file_exists( $pending[0] ) && 4 === afr_count( 'items', $i6 ) );
 check( 'a zip already imported is refused with a notice', 'import_known' === Settings::store_import( $i6, afr_export_zip(), 'again.zip' ) && [] === Import::pending( $i6 ) );
 
 // the form

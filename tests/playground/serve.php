@@ -4,18 +4,15 @@
  * after viewer.php (uses afr_user(), afr_item(), afr_viewer_user()).
  */
 
-use ArchiveForReddit\{App, Archive, CsvExport, ImageServer, MediaQueue, Settings, Plugin};
+use ArchiveForReddit\{App, Archive, CsvExport, ImageServer, MediaQueue, Settings, Plugin, Uploads};
 
 wp_set_current_user( 0 );
 
 /** Puts a 1x1 image where MediaQueue::done would say it is, and returns the relative path. */
 function afr_serve_image( int $user, string $fullname = 't3_pic', string $name = '1.jpg' ): string {
-	$dir = MediaQueue::root() . "/$user/$fullname";
+	$dir = Uploads::user_dir( $user ) . "/$fullname";
 	wp_mkdir_p( $dir );
-	$img = imagecreatetruecolor( 1, 1 );
-	ob_start();
-	imagejpeg( $img );
-	file_put_contents( "$dir/$name", ob_get_clean() );
+	file_put_contents( "$dir/$name", afr_image( 'jpeg' ) );
 	return "$user/$fullname/$name";
 }
 

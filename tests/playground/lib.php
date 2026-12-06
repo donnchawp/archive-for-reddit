@@ -29,6 +29,21 @@ function check( string $name, bool $ok, $detail = '' ) {
 	$out[] = ( $ok ? 'ok   ' : 'FAIL ' ) . $name . ( $ok || '' === $detail ? '' : '  -- ' . ( is_string( $detail ) ? $detail : wp_json_encode( $detail ) ) );
 }
 
+/** Rows a user has in one of the plugin's tables (items, media, listing_state, imports), or for one item of theirs. */
+function afr_count( string $table, int $user, ?string $fullname = null ): int {
+	global $wpdb;
+	$sql = 'SELECT COUNT(*) FROM ' . ArchiveForReddit\Storage::table( $table ) . ' WHERE user_id = %d';
+	return (int) ( null === $fullname
+		? $wpdb->get_var( $wpdb->prepare( $sql, $user ) )
+		: $wpdb->get_var( $wpdb->prepare( "$sql AND fullname = %s", $user, $fullname ) ) );
+}
+
+/** How many item posts the user owns. */
+function afr_owned_items( int $user ): int {
+	global $wpdb;
+	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = %s AND post_author = %d", ArchiveForReddit\PostTypes::ITEM, $user ) );
+}
+
 /**
  * Stands in for Reddit's HTTP API: a pre_http_request filter answering from canned routes, so no test
  * reaches the network. Routes are keyed by "host/path" (or a bare "/path" for any host); a value is

@@ -57,7 +57,7 @@ $fake = fake_reddit( [
 ] );
 $result = afr_sync( $u1, 'spez', '2026-03-01 12:00:00' );
 global $wpdb;
-$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = 'reddit_item' AND post_author = %d", $u1 ) );
+$count = afr_owned_items( $u1 );
 $arch  = new Archive( $u1 );
 check(
 	'first sync stores both listings and marks them complete',
@@ -71,7 +71,7 @@ check(
 check(
 	'listing order is kept across pages and images are queued',
 	afr_sort( $u1, 't3_a' ) === '2026-03-01 12:00:00' && afr_sort( $u1, 't3_c' ) === '2026-03-01 11:59:58' && afr_sort( $u1, 't3_e' ) === '2026-03-01 11:59:56'
-		&& 1 === (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Storage::table( 'media' ) . ' WHERE user_id = %d AND fullname = %s', $u1, 't3_b' ) ),
+		&& 1 === afr_count( 'media', $u1, 't3_b' ),
 	[ afr_sort( $u1, 't3_a' ), afr_sort( $u1, 't3_c' ), afr_sort( $u1, 't3_e' ) ]
 );
 $fake->remove();

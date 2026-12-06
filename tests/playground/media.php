@@ -5,7 +5,7 @@
  * Runs with no current user.
  */
 
-use ArchiveForReddit\{Archive, MediaQueue, Storage};
+use ArchiveForReddit\{Archive, MediaQueue, Storage, Uploads};
 use ArchiveForReddit\Jobs\Media;
 
 wp_set_current_user( 0 );
@@ -20,7 +20,7 @@ function afr_media_row( int $user, string $fullname, int $n = 1 ): ?object {
 }
 
 function afr_media_dir( int $user ): string {
-	return wp_upload_dir()['basedir'] . "/archive-for-reddit/$user";
+	return Uploads::user_dir( $user );
 }
 
 /** A real 1x1 image of the type: the job looks inside the file, not just at what the host says it is. */

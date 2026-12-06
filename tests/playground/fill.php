@@ -36,11 +36,6 @@ function afr_info_route( array $missing = [], array $images = [] ): callable {
 	};
 }
 
-function afr_media_count( int $user, string $fullname ): int {
-	global $wpdb;
-	return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Storage::table( 'media' ) . ' WHERE user_id = %d AND fullname = %s', $user, $fullname ) );
-}
-
 $info = 'oauth.reddit.com/api/info';
 
 // batching and matching by fullname
@@ -92,16 +87,16 @@ afr_bare( $f3, 'sv', 'saved' );
 afr_bare( $f3, 'up', 'upvoted' );
 $fake = fake_reddit( [ AFR_TOKEN => afr_token_route(), $info => afr_info_route( [], [ 'sv' => 1, 'up' => 1 ] ) ] );
 afr_fill( $f3 );
-check( 'a filled saved item queues its images', 1 === afr_media_count( $f3, 't3_sv' ), [ afr_media_count( $f3, 't3_sv' ) ] );
-check( 'a filled upvote-only imported item doesn\'t queue images unless the setting is on', 0 === afr_media_count( $f3, 't3_up' ) && 1 === (int) afr_row( $f3, 't3_up' )->filled, [ afr_media_count( $f3, 't3_up' ) ] );
+check( 'a filled saved item queues its images', 1 === afr_count( 'media',$f3, 't3_sv' ), [ afr_count( 'media',$f3, 't3_sv' ) ] );
+check( 'a filled upvote-only imported item doesn\'t queue images unless the setting is on', 0 === afr_count( 'media',$f3, 't3_up' ) && 1 === (int) afr_row( $f3, 't3_up' )->filled, [ afr_count( 'media',$f3, 't3_up' ) ] );
 
 // backlog: the setting is turned on after the item was filled
 $requests = $fake->count( $info );
 $result   = afr_fill( $f3, true );
 check(
 	'turning the setting on queues the backlog on the next run',
-	1 === afr_media_count( $f3, 't3_up' ) && $result->finished && $fake->count( $info ) === $requests,
-	[ afr_media_count( $f3, 't3_up' ), $result ]
+	1 === afr_count( 'media',$f3, 't3_up' ) && $result->finished && $fake->count( $info ) === $requests,
+	[ afr_count( 'media',$f3, 't3_up' ), $result ]
 );
 $fake->remove();
 
@@ -111,7 +106,7 @@ afr_account( $f4 );
 afr_bare( $f4, 'newup', 'upvoted' );
 $fake = fake_reddit( [ AFR_TOKEN => afr_token_route(), $info => afr_info_route( [], [ 'newup' => 1 ] ) ] );
 afr_fill( $f4, true );
-check( 'with the setting on, a filled upvote-only item queues its images', 1 === afr_media_count( $f4, 't3_newup' ), [ afr_media_count( $f4, 't3_newup' ) ] );
+check( 'with the setting on, a filled upvote-only item queues its images', 1 === afr_count( 'media',$f4, 't3_newup' ), [ afr_count( 'media',$f4, 't3_newup' ) ] );
 $fake->remove();
 
 // errors

@@ -6,7 +6,7 @@
  * (uninstall there drops the tables and the capability). Runs with no current user, as cron does.
  */
 
-use ArchiveForReddit\{Account, Archive, Callback, Lifecycle, MediaQueue, Plugin, Runner, Settings, Storage};
+use ArchiveForReddit\{Account, Archive, Callback, Lifecycle, MediaQueue, Plugin, Runner, Settings};
 use ArchiveForReddit\Jobs\Import;
 
 require_once ABSPATH . 'wp-admin/includes/user.php';
@@ -303,7 +303,7 @@ wp_clear_scheduled_hook( Runner::HOOK, [ $c_user ] );
 [ $printed, $error ] = afr_cli( fn() => $cli->run( [], [ 'user' => (string) $c_user, 'budget' => '0' ] ) );
 check(
 	'cli run processes the queued import',
-	null === $error && 4 === afr_import_count( 'items', $c_user ) && [] === Import::pending( $c_user ) && Import::imported( $c_user, $hash ) && str_contains( $printed, (string) $c_user ),
+	null === $error && 4 === afr_count( 'items', $c_user ) && [] === Import::pending( $c_user ) && Import::imported( $c_user, $hash ) && str_contains( $printed, (string) $c_user ),
 	[ $error, $printed ]
 );
 
@@ -321,7 +321,7 @@ $fake = fake_reddit( [] );
 [ $printed, $error ] = afr_cli( fn() => $cli->run( [], [] ) );
 check(
 	'cli run without --user runs users with the capability and work, and no one else',
-	null === $error && 4 === afr_import_count( 'items', $e_pending ) && 0 === afr_import_count( 'items', $e_nocap ) && 1 === count( Import::pending( $e_nocap ) )
+	null === $error && 4 === afr_count( 'items', $e_pending ) && 0 === afr_count( 'items', $e_nocap ) && 1 === count( Import::pending( $e_nocap ) )
 		&& str_contains( $printed, "User $e_pending " ) && str_contains( $printed, "User $e_connected " ) && ! str_contains( $printed, "User $e_idle " ) && ! str_contains( $printed, "User $e_nocap " ),
 	[ $error, $printed ]
 );
@@ -391,10 +391,10 @@ $fake = fake_reddit( [
 ] );
 Runner::run_user( $late, 50 );
 $late_left = [
-	'posts'  => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = 'reddit_item' AND post_author = %d", $late ) ),
-	'items'  => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Storage::table( 'items' ) . ' WHERE user_id = %d', $late ) ),
-	'media'  => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Storage::table( 'media' ) . ' WHERE user_id = %d', $late ) ),
-	'state'  => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Storage::table( 'listing_state' ) . ' WHERE user_id = %d', $late ) ),
+	'posts'  => afr_owned_items( $late ),
+	'items'  => afr_count( 'items', $late ),
+	'media'  => afr_count( 'media', $late ),
+	'state'  => afr_count( 'listing_state', $late ),
 	'folder' => file_exists( MediaQueue::root() . "/$late" ),
 ];
 check(
