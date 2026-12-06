@@ -152,3 +152,24 @@ check(
 	str_contains( $html, 'kevin' ) && str_contains( $html, 'value="cid"' ) && str_contains( $html, 'it broke' ) && ! str_contains( $html, 'SECRET-REFRESH-TOKEN' ),
 	substr( $html, 0, 400 )
 );
+
+// reconnect failing at /me
+foreach ( [ 500, 401 ] as $me_status ) {
+	$u = afr_user();
+	afr_account( $u, 'old-refresh' );
+	$acct           = Account::get( $u );
+	$acct->username = 'olduser';
+	$acct->save();
+	set_transient( Account::token_transient( $u ), 'old-access', 600 );
+	$fake = fake_reddit( [ AFR_TOKEN => afr_token_route( 'new-access', 'new-refresh' ), 'oauth.reddit.com/api/v1/me' => [ $me_status, [ 'message' => 'no' ] ] ] );
+	$url  = Callback::start( $u, 'other-client', App::url( 'callback' ) );
+	$err  = Callback::handle( $u, [ 'state' => afr_state_of( $url ), 'code' => 'abc' ] );
+	$acct = Account::get( $u );
+	$fake->remove();
+	check(
+		"reconnect failing at /me ($me_status) leaves the old account" . ( 500 === $me_status ? ' and cached token untouched' : ' connected' ),
+		'' !== $err && 'connected' === $acct->status && 'cid' === $acct->client_id && 'old-refresh' === $acct->refresh_token
+			&& 'olduser' === $acct->username && 'old-access' === get_transient( Account::token_transient( $u ) ),
+		[ $err, $acct ]
+	);
+}

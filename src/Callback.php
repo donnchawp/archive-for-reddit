@@ -61,6 +61,7 @@ class Callback {
 		if ( ! $attempt ) {
 			return self::fail( $user_id, __( 'There is no login attempt under way, or it has timed out. Start again with Connect.', 'archive-for-reddit' ) );
 		}
+		// A copy for the new login: the stored account is only replaced once Reddit has accepted it.
 		$account               = Account::get( $user_id );
 		$account->client_id    = $attempt['client_id'] ?? '';
 		$account->redirect_uri = $attempt['redirect_uri'] ?? '';

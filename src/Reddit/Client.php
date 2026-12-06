@@ -31,19 +31,44 @@ class Client {
 				'redirect_uri' => $this->account->redirect_uri,
 			)
 		);
-		$this->account->refresh_token = $token['refresh_token'] ?? '';
-		if ( '' === $this->account->refresh_token ) {
+		$refresh = $token['refresh_token'] ?? '';
+		if ( ! is_string( $refresh ) || '' === $refresh ) {
 			throw new AuthFailed( 'Reddit did not return a refresh token.' );
 		}
-		$this->cache_token( $token );
-		$me = $this->get( '/api/v1/me', array() );
+		// Nothing is stored or cached until Reddit has said who this is: a failure here must leave
+		// an existing connection (and its cached access token) as it was.
+		$me = $this->whoami( (string) ( $token['access_token'] ?? '' ) );
 		if ( empty( $me['name'] ) || ! is_string( $me['name'] ) ) {
 			throw new RedditError( 'Reddit did not say who you are.' );
 		}
+		$this->account->refresh_token = $refresh;
+		$this->cache_token( $token );
 		$this->account->username   = $me['name'];
 		$this->account->status     = 'connected';
 		$this->account->last_error = '';
 		$this->account->save();
+	}
+
+	/** @throws RedditError On any failure, including a 401: this runs before the account is trusted. */
+	private function whoami( string $access ): array {
+		$response = wp_remote_get(
+			self::API_HOST . '/api/v1/me?raw_json=1',
+			array(
+				'timeout'     => 20,
+				'redirection' => 0,
+				'user-agent'  => $this->user_agent(),
+				'headers'     => array( 'Authorization' => 'Bearer ' . $access ),
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			throw new RedditError( 'Could not reach Reddit: ' . $response->get_error_message() );
+		}
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 !== $status ) {
+			throw new RedditError( "Reddit answered HTTP $status when asked who you are." );
+		}
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		return is_array( $data ) ? $data : array();
 	}
 
 	/**
