@@ -3,7 +3,23 @@ namespace ArchiveForReddit;
 
 final class Images {
 	const HOSTS = array( 'i.redd.it', 'i.imgur.com' );
-	const EXTS  = array( 'jpg', 'jpeg', 'png', 'gif', 'webp' );
+	/**
+	 * The image types the archive keeps, by extension: what a file with that extension must really be. The only
+	 * types downloaded, copied or served (an SVG can carry script).
+	 */
+	const TYPES = array(
+		'jpg'  => 'image/jpeg',
+		'jpeg' => 'image/jpeg',
+		'png'  => 'image/png',
+		'gif'  => 'image/gif',
+		'webp' => 'image/webp',
+	);
+
+	/** The extension a file of this type is saved under (jpg for JPEG), or null for a type not kept. */
+	public static function extension( string $mime ): ?string {
+		$ext = array_search( $mime, self::TYPES, true );
+		return false === $ext ? null : $ext;
+	}
 
 	/** @return list<string> */
 	public static function extract( array $raw ): array {
@@ -13,7 +29,7 @@ final class Images {
 		$url  = (string) ( $raw['url'] ?? '' );
 		$host = parse_url( $url, PHP_URL_HOST );
 		$ext  = strtolower( pathinfo( (string) parse_url( $url, PHP_URL_PATH ), PATHINFO_EXTENSION ) );
-		if ( is_string( $host ) && in_array( strtolower( $host ), self::HOSTS, true ) && in_array( $ext, self::EXTS, true ) ) {
+		if ( is_string( $host ) && in_array( strtolower( $host ), self::HOSTS, true ) && isset( self::TYPES[ $ext ] ) ) {
 			return array( $url );
 		}
 		if ( 'image' === ( $raw['post_hint'] ?? null ) ) {

@@ -14,6 +14,53 @@ class Uploads {
 		return MediaQueue::root() . '/' . $user_id;
 	}
 
+	/**
+	 * A new temp file in the item's image folder (made if needed) to write an image into, or null when the fullname
+	 * isn't one to trust with a folder or no file could be made. Hand it to place() or discard().
+	 */
+	public static function reserve( int $user_id, string $fullname ): ?string {
+		if ( ! Item::is_valid_fullname( $fullname ) ) {
+			return null;
+		}
+		self::protect();
+		$dir = self::user_dir( $user_id ) . '/' . $fullname;
+		wp_mkdir_p( $dir );
+		$tmp = tempnam( $dir, '.part-' );
+		return false === $tmp ? null : $tmp;
+	}
+
+	/** Renames a filled temp file from reserve() to $name beside it, readable by the web server. */
+	public static function place( string $tmp, string $name ): bool {
+		$file = dirname( $tmp ) . '/' . $name;
+		if ( ! rename( $tmp, $file ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- same folder, so atomic.
+			return false;
+		}
+		// The temp file is private to the job's OS user: give the image the permissions uploads get, so the web server can read it.
+		chmod( $file, defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : ( fileperms( ABSPATH . 'index.php' ) & 0777 | 0644 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.chmod_chmod
+		return true;
+	}
+
+	/** Deletes a temp file from reserve() and, when nothing else is in it, its folder. */
+	public static function discard( string $tmp ): void {
+		wp_delete_file( $tmp );
+		@rmdir( dirname( $tmp ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- a folder holding earlier images stays.
+	}
+
+	/**
+	 * The real path of $path when it lies inside the folder $root, else null. Links are resolved first, so one
+	 * leading out of $root (or a `..`) fails.
+	 */
+	public static function contains( string $root, string $path ): ?string {
+		$real = realpath( $path );
+		return false !== $real && self::is_within( $real, $root ) ? $real : null;
+	}
+
+	/** Whether an already resolved path is inside the folder $root: a whole-folder match, so /12/ isn't /1/. */
+	public static function is_within( string $real_path, string $root ): bool {
+		$base = realpath( $root );
+		return false !== $base && str_starts_with( $real_path, rtrim( $base, DIRECTORY_SEPARATOR ) . DIRECTORY_SEPARATOR );
+	}
+
 	/** Where a user's uploaded exports wait to be imported. */
 	public static function imports_dir( int $user_id ): string {
 		return self::user_dir( $user_id ) . '/imports';

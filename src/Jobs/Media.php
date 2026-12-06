@@ -1,7 +1,7 @@
 <?php
 namespace ArchiveForReddit\Jobs;
 
-use ArchiveForReddit\{MediaQueue, Uploads};
+use ArchiveForReddit\{Images, MediaQueue, Uploads};
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -17,13 +17,6 @@ class Media {
 	const TIMEOUT   = 30;
 	/** Imgur answers HTTP 200 with this picture for images that were deleted. */
 	const PLACEHOLDERS = array( 'https://i.imgur.com/removed.png' );
-	/** The image types kept, by what the file really is, and the extension each is saved under. */
-	const MIME_EXT     = array(
-		'image/jpeg' => 'jpg',
-		'image/png'  => 'png',
-		'image/gif'  => 'gif',
-		'image/webp' => 'webp',
-	);
 	const DEFAULT_WAIT = 60;
 	const MAX_WAIT     = 3600;
 
@@ -77,18 +70,9 @@ class Media {
 
 	/** @return bool|int True when saved, false for a failed attempt, or seconds to wait when the host asked. */
 	private function download( object $row ): bool|int {
-		$id = (int) $row->id;
-		// The fullname names a folder: only a well-formed one is trusted with a write.
-		if ( ! preg_match( '/^t[13]_[a-z0-9]+$/', $row->fullname ) ) {
-			$this->queue->failed_attempt( $id );
-			return false;
-		}
-
-		Uploads::protect();
-		$dir = Uploads::user_dir( $this->user_id ) . '/' . $row->fullname;
-		wp_mkdir_p( $dir );
-		$tmp = tempnam( $dir, '.part-' );
-		if ( false === $tmp ) {
+		$id  = (int) $row->id;
+		$tmp = Uploads::reserve( $this->user_id, $row->fullname );
+		if ( null === $tmp ) {
 			$this->queue->failed_attempt( $id );
 			return false;
 		}
@@ -115,17 +99,14 @@ class Media {
 		$verdict  = $this->judge( $response, $tmp );
 		if ( is_string( $verdict ) ) {
 			$name = $row->n . '.' . $verdict;
-			if ( rename( $tmp, "$dir/$name" ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- same folder, so atomic.
-				// The temp file is private to the job's OS user: give the image the permissions uploads get, so the web server can read it.
-				chmod( "$dir/$name", defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : ( fileperms( ABSPATH . 'index.php' ) & 0777 | 0644 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.chmod_chmod
+			if ( Uploads::place( $tmp, $name ) ) {
 				$this->queue->done( $id, $this->user_id . '/' . $row->fullname . '/' . $name );
 				return true;
 			}
 			$verdict = null;
 		}
-		wp_delete_file( $tmp );
-		// Nothing was saved: don't leave an empty folder (it stays when it holds earlier images).
-		@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		// Nothing was saved: don't leave an empty folder.
+		Uploads::discard( $tmp );
 		if ( is_int( $verdict ) ) {
 			return $verdict;
 		}
@@ -166,6 +147,6 @@ class Media {
 			return null;
 		}
 		// What the host says is only a hint: the bytes decide, and only these types are kept (an SVG can carry script).
-		return self::MIME_EXT[ (string) wp_get_image_mime( $tmp ) ] ?? null;
+		return Images::extension( (string) wp_get_image_mime( $tmp ) );
 	}
 }

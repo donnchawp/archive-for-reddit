@@ -95,7 +95,7 @@ class Lifecycle {
 		$wpdb->delete( $items, array( 'user_id' => $user_id, 'fullname' => $fullname ) );
 		$wpdb->delete( Storage::table( 'media' ), array( 'user_id' => $user_id, 'fullname' => $fullname ) );
 		// The fullname names a folder: only a well-formed one is trusted with a delete.
-		if ( preg_match( '/^t[13]_[a-z0-9]+$/', $fullname ) ) {
+		if ( Item::is_valid_fullname( $fullname ) ) {
 			self::delete_dir( MediaQueue::root() . "/$user_id/$fullname" );
 		}
 	}

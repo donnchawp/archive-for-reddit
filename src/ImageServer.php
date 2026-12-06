@@ -11,16 +11,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * to refuse.
  */
 class ImageServer {
-	/** What the file extension says it is: the only types sent, whatever the request asks for. */
-	const TYPES = array(
-		'jpg'  => 'image/jpeg',
-		'jpeg' => 'image/jpeg',
-		'png'  => 'image/png',
-		'gif'  => 'image/gif',
-		'webp' => 'image/webp',
-	);
-	/** <user_id>/<fullname>/<n>.<ext>, as MediaQueue::done stores it. */
-	const PATH_PATTERN = '#^(\d+)/(t[13]_[a-z0-9]+)/(\d+)\.([a-z]+)\z#';
+	/**
+	 * <user_id>/<fullname>/<n>.<ext>, as MediaQueue::done stores it. Only extensions in Images::TYPES are sent, as the
+	 * type the extension says, whatever the request asks for.
+	 */
+	const PATH_PATTERN = '#^(\d+)/(' . Item::FULLNAME . ')/(\d+)\.([a-z]+)\z#';
 
 	/** @param string $relative_path Relative to uploads/archive-for-reddit/: <user_id>/<fullname>/<n>.<ext>. */
 	public static function url( int $user_id, string $relative_path ): string {
@@ -65,7 +60,7 @@ class ImageServer {
 		if ( ! $viewer || ! user_can( $viewer, Plugin::CAP ) ) {
 			return $refuse( 403 );
 		}
-		if ( ! preg_match( self::PATH_PATTERN, $relative_path, $m ) || ! isset( self::TYPES[ $m[4] ] ) ) {
+		if ( ! preg_match( self::PATH_PATTERN, $relative_path, $m ) || ! isset( Images::TYPES[ $m[4] ] ) ) {
 			return $refuse( 404 );
 		}
 		if ( (int) $m[1] !== $viewer ) {
@@ -77,7 +72,7 @@ class ImageServer {
 		}
 		$mtime   = (int) filemtime( $file );
 		$headers = array(
-			'Content-Type'           => self::TYPES[ $m[4] ],
+			'Content-Type'           => Images::TYPES[ $m[4] ],
 			'X-Content-Type-Options' => 'nosniff',
 			'Cache-Control'          => 'private, max-age=86400',
 			'Last-Modified'          => gmdate( 'D, d M Y H:i:s', $mtime ) . ' GMT',
@@ -92,16 +87,15 @@ class ImageServer {
 
 	/** The real path of the user's file, or null if it doesn't exist or leads out of their folder (a link, a `..`). */
 	public static function resolve( int $user_id, string $relative_path ): ?string {
-		$real = realpath( MediaQueue::root() . '/' . $relative_path );
-		if ( false === $real || ! is_file( $real ) || ! self::inside( $real, $user_id ) ) {
+		$real = Uploads::contains( Uploads::user_dir( $user_id ), MediaQueue::root() . '/' . $relative_path );
+		if ( null === $real || ! is_file( $real ) ) {
 			return null;
 		}
-		return isset( self::TYPES[ strtolower( pathinfo( $real, PATHINFO_EXTENSION ) ) ] ) ? $real : null;
+		return isset( Images::TYPES[ strtolower( pathinfo( $real, PATHINFO_EXTENSION ) ) ] ) ? $real : null;
 	}
 
 	/** Whether a resolved path is within the user's own folder: whole-directory match, so /12/ isn't /1/. */
 	public static function inside( string $real_path, int $user_id ): bool {
-		$dir = realpath( Uploads::user_dir( $user_id ) );
-		return false !== $dir && str_starts_with( $real_path, rtrim( $dir, '/' ) . '/' );
+		return Uploads::is_within( $real_path, Uploads::user_dir( $user_id ) );
 	}
 }

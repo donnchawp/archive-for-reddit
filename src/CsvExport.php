@@ -136,7 +136,7 @@ class CsvExport {
 			$created = $meta( '_afr_created_utc' );
 			$out[] = array(
 				'fullname'           => $row->fullname,
-				'kind'               => $terms[ PostTypes::KIND ][ $id ][0] ?? ( str_starts_with( $row->fullname, 't1_' ) ? 'comment' : 'post' ),
+				'kind'               => $terms[ PostTypes::KIND ][ $id ][0] ?? Item::kind_of( $row->fullname ),
 				'subreddit'          => $terms[ PostTypes::SUBREDDIT ][ $id ][0] ?? '',
 				'author'             => $meta( '_afr_author' ),
 				'title'              => $post->post_title ?? '',

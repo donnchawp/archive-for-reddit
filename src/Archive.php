@@ -334,9 +334,9 @@ class Archive {
 			// The post was deleted behind our back: rebuild it from what the row remembers.
 			$raw = $row->raw_json ? json_decode( $row->raw_json, true ) : null;
 			if ( is_array( $raw ) && isset( $raw['name'] ) ) {
-				$item = Item::from_child( array( 'kind' => str_starts_with( $row->fullname, 't1_' ) ? 't1' : 't3', 'data' => $raw ) );
+				$item = Item::from_data( $row->fullname, $raw );
 			} elseif ( ! $bare ) {
-				$kind = str_starts_with( $row->fullname, 't1_' ) ? 'comment' : 'post';
+				$kind = Item::kind_of( $row->fullname );
 				$bare = array(
 					'title'     => $row->fullname,
 					'subreddit' => '',

@@ -3,6 +3,22 @@ namespace ArchiveForReddit;
 
 final class Item {
 	const REDDIT = 'https://www.reddit.com';
+	/** A post (t3_) or comment (t1_) fullname, as a regex fragment. Fullnames name folders, so only these are trusted. */
+	const FULLNAME = 't[13]_[a-z0-9]+';
+
+	public static function is_valid_fullname( string $fullname ): bool {
+		return 1 === preg_match( '/^' . self::FULLNAME . '$/', $fullname );
+	}
+
+	/** 'comment' for a t1_ fullname, else 'post'. */
+	public static function kind_of( string $fullname ): string {
+		return str_starts_with( $fullname, 't1_' ) ? 'comment' : 'post';
+	}
+
+	/** An Item from stored Reddit data (a listing child's data), its kind read from the fullname. */
+	public static function from_data( string $fullname, array $data ): Item {
+		return self::from_child( array( 'kind' => 'comment' === self::kind_of( $fullname ) ? 't1' : 't3', 'data' => $data ) );
+	}
 
 	public function __construct(
 		public readonly string $fullname,

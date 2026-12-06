@@ -18,20 +18,11 @@ class Migrate {
 	/** The lock lasts this long plus LOCK_PER_ITEM for each item: long enough to finish, short enough to free a crashed run. */
 	const LOCK_BASE     = 600;
 	const LOCK_PER_ITEM = 0.2;
-	/** Source extensions accepted, and the type the file must really be. */
-	const EXT_MIME = array(
-		'jpg'  => 'image/jpeg',
-		'jpeg' => 'image/jpeg',
-		'png'  => 'image/png',
-		'gif'  => 'image/gif',
-		'webp' => 'image/webp',
-	);
 	const PROGRESS_EVERY = 100;
 	const COPY_HINT      = '. If the folder is read-only, copy the whole data folder somewhere writable and run this on the copy: a database in WAL mode needs to be able to write its lock files.';
 
 	private int $user_id;
 	private string $data_dir;
-	private ?string $media_root;
 	private Archive $archive;
 	private MediaQueue $queue;
 	/** @var array{items:int,moved:int,media:int,queued:int,failed:int,skipped:int} */
@@ -69,12 +60,10 @@ class Migrate {
 	}
 
 	private function __construct( int $user_id, string $data_dir ) {
-		$this->user_id    = $user_id;
-		$this->data_dir   = $data_dir;
-		$root             = realpath( $data_dir . '/media' );
-		$this->media_root = false === $root ? null : $root;
-		$this->archive    = new Archive( $user_id );
-		$this->queue      = new MediaQueue( $user_id );
+		$this->user_id  = $user_id;
+		$this->data_dir = $data_dir;
+		$this->archive  = new Archive( $user_id );
+		$this->queue    = new MediaQueue( $user_id );
 	}
 
 	/** Read-only, so nothing in the prototype's folder is written to (a WAL database may still need its lock files). */
@@ -151,7 +140,7 @@ class Migrate {
 		// from the item's order key by its place in the list (never to or past the item above it).
 		$key   = max( $seen );
 		$sort  = min( $key, $last_sort - 1 );
-		$item  = Item::from_child( array( 'kind' => str_starts_with( $row['fullname'], 't1_' ) ? 't1' : 't3', 'data' => $data ) );
+		$item  = Item::from_data( $row['fullname'], $data );
 		$new   = false;
 		$moved = false;
 		foreach ( $seen as $source => $at ) {
@@ -204,44 +193,38 @@ class Migrate {
 
 	private function copy( string $fullname, int $id, int $n, string $local_path ): bool {
 		$trusted = $this->trusted_file( $local_path );
-		if ( null === $trusted || ! preg_match( '/^t[13]_[a-z0-9]+$/', $fullname ) ) {
+		$tmp     = null === $trusted ? null : Uploads::reserve( $this->user_id, $fullname );
+		if ( null === $tmp ) {
 			return false;
 		}
 		[ $source, $mime ] = $trusted;
-		Uploads::protect();
-		$dir = Uploads::user_dir( $this->user_id ) . '/' . $fullname;
-		wp_mkdir_p( $dir );
-		$tmp = tempnam( $dir, '.part-' );
-		if ( false === $tmp ) {
+		$name              = "$n." . Images::extension( $mime );
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a failed copy is just "not copied".
+		if ( ! @copy( $source, $tmp ) || ! Uploads::place( $tmp, $name ) ) {
+			Uploads::discard( $tmp );
 			return false;
 		}
-		$name = "$n." . Media::MIME_EXT[ $mime ];
-		if ( ! @copy( $source, $tmp ) || ! rename( $tmp, "$dir/$name" ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename -- same folder, so atomic; a failed copy is just "not copied".
-			wp_delete_file( $tmp );
-			@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- nothing was saved.
-			return false;
-		}
-		chmod( "$dir/$name", defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : ( fileperms( ABSPATH . 'index.php' ) & 0777 | 0644 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.chmod_chmod -- as Jobs\Media does.
 		$this->queue->done( $id, $this->user_id . '/' . $fullname . '/' . $name );
 		return true;
 	}
 
 	/** @return array{0:string,1:string}|null The real path and image type of a file under <data_dir>/media that is a small image of an allowed type. */
 	private function trusted_file( string $local_path ): ?array {
-		if ( '' === $local_path || null === $this->media_root ) {
+		if ( '' === $local_path ) {
 			return null;
 		}
-		$real = realpath( $this->data_dir . '/' . $local_path ); // Resolves symlinks: one pointing out of media/ fails the check below.
-		if ( false === $real || ! is_file( $real ) || ! is_readable( $real ) || ! str_starts_with( $real, $this->media_root . DIRECTORY_SEPARATOR ) ) {
+		// Resolves links: one pointing out of media/ is refused.
+		$real = Uploads::contains( $this->data_dir . '/media', $this->data_dir . '/' . $local_path );
+		if ( null === $real || ! is_file( $real ) || ! is_readable( $real ) ) {
 			return null;
 		}
 		$ext  = strtolower( pathinfo( $real, PATHINFO_EXTENSION ) );
 		$size = filesize( $real );
-		if ( ! isset( self::EXT_MIME[ $ext ] ) || ! $size || $size > Media::MAX_BYTES ) {
+		if ( ! isset( Images::TYPES[ $ext ] ) || ! $size || $size > Media::MAX_BYTES ) {
 			return null;
 		}
 		$mime = wp_get_image_mime( $real );
-		if ( self::EXT_MIME[ $ext ] !== $mime ) {
+		if ( Images::TYPES[ $ext ] !== $mime ) {
 			return null;
 		}
 		return array( $real, $mime );
