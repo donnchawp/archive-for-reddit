@@ -13,24 +13,27 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Lifecycle {
 	const TABLES = array( 'items', 'media', 'listing_state', 'imports' );
 	/**
-	 * Every per-user meta key the plugin keeps. A new one goes here, and in ARCHIVE_USER_META_KEYS when it
-	 * describes the archive rather than the Reddit login: removal and uninstall both work from this list.
+	 * Per-site user options (stored under the site's table prefix) that go with the user's archive on that site.
+	 * A new per-site key goes here: removal, uninstall and the upgrade from plain user meta work from this list.
 	 */
-	const USER_META_KEYS = array( Account::META, Archive::BACKLOG_CURSOR_META, Jobs\Import::PENDING_META, Jobs\Import::PROGRESS_META );
-	/** The keys that go with the user's archive (and so also when they leave a site). */
-	const ARCHIVE_USER_META_KEYS = array( Archive::BACKLOG_CURSOR_META, Jobs\Import::PENDING_META, Jobs\Import::PROGRESS_META );
+	const SITE_USER_OPTIONS = array( Archive::BACKLOG_CURSOR_META, Jobs\Import::PENDING_META, Jobs\Import::PROGRESS_META );
 
 	public static function register(): void {
 		// Both fire before core reassigns the user's posts (wp_delete_user, remove_user_from_blog),
-		// and wpmu_delete_user removes the user from each of their sites first.
+		// and wpmu_delete_user removes the user from each of their sites first (switched to each site).
 		add_action( 'delete_user', array( self::class, 'delete_user_archive' ) );
-		// The Reddit login is network-wide: only deleting the user ends it, not leaving one site.
-		add_action( 'delete_user', array( self::class, 'delete_user_login' ) );
 		add_action( 'remove_user_from_blog', array( self::class, 'delete_user_archive' ) );
+		// The Reddit login is network-wide: only deleting the user ends it, not leaving one site.
+		// On multisite, wpmu_delete_user is what deletes a user; delete_user does not fire.
+		add_action( 'delete_user', array( self::class, 'delete_user_login' ) );
+		add_action( 'wpmu_delete_user', array( self::class, 'delete_user_login' ) );
 		add_action( 'before_delete_post', array( self::class, 'forget_item' ), 10, 2 );
 	}
 
-	/** The user's items, bookkeeping, media rows, image files and scheduled runs on the current site. */
+	/**
+	 * The user's items, bookkeeping, media rows, image files, scheduled runs and per-site options on the
+	 * current site. Their Reddit login (network-wide) and its cached token stay.
+	 */
 	public static function delete_user_archive( int $user_id ): void {
 		global $wpdb;
 		if ( $user_id <= 0 ) {
@@ -45,8 +48,8 @@ class Lifecycle {
 			$wpdb->delete( Storage::table( $table ), array( 'user_id' => $user_id ) );
 		}
 		self::delete_dir( MediaQueue::root() . '/' . $user_id );
-		foreach ( self::ARCHIVE_USER_META_KEYS as $key ) {
-			delete_user_meta( $user_id, $key );
+		foreach ( self::SITE_USER_OPTIONS as $key ) {
+			delete_user_option( $user_id, $key );
 		}
 	}
 
@@ -62,14 +65,15 @@ class Lifecycle {
 		wp_unschedule_hook( Runner::HOOK );
 	}
 
-	/** The user's Reddit login, login attempt, cached access token and rate-limit mark. */
+	/**
+	 * The user's Reddit login, and the login attempt, cached access token and rate-limit mark on the current site.
+	 * Those are transients, so per site: another site's copies are left to expire (an hour at most for the token).
+	 */
 	public static function delete_user_login( int $user_id ): void {
 		if ( $user_id <= 0 ) {
 			return;
 		}
-		foreach ( self::USER_META_KEYS as $key ) {
-			delete_user_meta( $user_id, $key );
-		}
+		delete_user_meta( $user_id, Account::META );
 		delete_transient( Account::token_transient( $user_id ) );
 		delete_transient( Callback::transient( $user_id ) );
 		delete_transient( Account::ratelimit_transient( $user_id ) );
@@ -131,7 +135,11 @@ class Lifecycle {
 		foreach ( get_users( array( 'meta_key' => Account::META, 'fields' => 'ID', 'number' => -1 ) ) as $user_id ) { // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
 			self::delete_user_login( (int) $user_id );
 		}
-		foreach ( self::USER_META_KEYS as $key ) {
+		// The login is network-wide: removing data on any site removes everyone's. Per-site options go for this
+		// site, and plain user meta an earlier version kept for them goes with the logins.
+		delete_metadata( 'user', 0, Account::META, '', true );
+		foreach ( self::SITE_USER_OPTIONS as $key ) {
+			delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . $key, '', true );
 			delete_metadata( 'user', 0, $key, '', true );
 		}
 		foreach ( wp_roles()->role_objects as $role ) {

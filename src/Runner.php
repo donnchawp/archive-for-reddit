@@ -193,7 +193,8 @@ class Runner {
 	public static function candidates(): array {
 		global $wpdb;
 		$ids = $wpdb->get_col( 'SELECT DISTINCT user_id FROM ' . Storage::table( 'items' ) . ' UNION SELECT DISTINCT user_id FROM ' . Storage::table( 'media' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table names only.
-		foreach ( array( Account::META, Import::PENDING_META ) as $key ) {
+		// The login is network-wide user meta; the import queue is this site's user option.
+		foreach ( array( Account::META, $wpdb->get_blog_prefix() . Import::PENDING_META ) as $key ) {
 			$ids = array_merge( $ids, get_users( array( 'meta_key' => $key, 'fields' => 'ID', 'number' => -1 ) ) ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
 		}
 		$ids = array_unique( array_map( 'intval', $ids ) );

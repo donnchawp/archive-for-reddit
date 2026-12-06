@@ -6,7 +6,8 @@
  * uninstall check drops the tables.
  */
 
-use ArchiveForReddit\{Archive, Lifecycle, MediaQueue, Plugin, PostTypes};
+use ArchiveForReddit\{Archive, Lifecycle, MediaQueue, Plugin, PostTypes, Storage};
+use ArchiveForReddit\Jobs\Import;
 
 require_once ABSPATH . 'wp-admin/includes/admin.php';
 
@@ -47,6 +48,12 @@ function afr_media_file( int $user, string $fullname ): string {
 function afr_count( string $table, int $user ): int {
 	global $wpdb;
 	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}afr_$table WHERE user_id = %d", $user ) );
+}
+
+/** A per-site user option's key as stored in usermeta on this site. */
+function afr_site_key( string $key ): string {
+	global $wpdb;
+	return $wpdb->get_blog_prefix() . $key;
 }
 
 function afr_owned_items( int $user ): int {
@@ -160,9 +167,9 @@ function afr_revisions_of( array $post_ids ): int {
 
 $owner_items = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_type = %s AND post_author = %d", PostTypes::ITEM, $owner ) );
 $autosaved   = afr_autosave( get_post( $owner_items[0] ) );
-update_user_meta( $owner, Archive::BACKLOG_CURSOR_META, 42 );
+update_user_option( $owner, Archive::BACKLOG_CURSOR_META, 42 );
 wp_delete_user( $owner, $admin );
-check( 'deleting a user removes the backlog cursor', '' === get_user_meta( $owner, Archive::BACKLOG_CURSOR_META, true ) && ! metadata_exists( 'user', $owner, Archive::BACKLOG_CURSOR_META ) );
+check( 'deleting a user removes the backlog cursor', ! metadata_exists( 'user', $owner, afr_site_key( Archive::BACKLOG_CURSOR_META ) ) );
 check( 'deleting A leaves no autosave of her items to reassign to B', $autosaved > 0 && 0 === afr_revisions_of( $owner_items ) && ! get_post( $autosaved ), [ $autosaved, afr_revisions_of( $owner_items ) ] );
 $left = afr_count( 'items', $owner ) + afr_count( 'media', $owner ) + afr_count( 'listing_state', $owner ) + afr_count( 'imports', $owner );
 check(
@@ -171,11 +178,52 @@ check(
 	[ afr_owned_items( $admin ), $left, file_exists( $owner_dir ) ]
 );
 
-// Leaving a site ends the archive there, so the scan position goes too (the meta is network-wide).
+// Leaving a site ends the archive there, so the scan position goes too.
 $leaver = afr_user();
-update_user_meta( $leaver, Archive::BACKLOG_CURSOR_META, 42 );
+update_user_option( $leaver, Archive::BACKLOG_CURSOR_META, 42 );
 do_action( 'remove_user_from_blog', $leaver, get_current_blog_id(), 0 ); // The function itself is multisite-only; this is the hook it fires.
-check( 'removing a user from a site removes the backlog cursor', ! metadata_exists( 'user', $leaver, Archive::BACKLOG_CURSOR_META ) );
+check( 'removing a user from a site removes the backlog cursor', ! metadata_exists( 'user', $leaver, afr_site_key( Archive::BACKLOG_CURSOR_META ) ) );
+
+// Per-site state is a user option (stored under this site's prefix), so another site of a network never reads it.
+$site_user = afr_user();
+( new Archive( $site_user ) )->set_backlog_cursor( 42 );
+Import::queue( $site_user, afr_export_zip() );
+$halt = function () {
+	static $n = 0;
+	if ( $n++ >= 1 ) {
+		throw new RuntimeException( 'stop' );
+	}
+	return 0.0;
+};
+$rows   = "id,permalink\n" . implode( "\n", array_map( fn( $i ) => "s$i,https://www.reddit.com/r/pics/comments/s$i/t/", range( 1, 150 ) ) ) . "\n";
+$queued = Import::queue( $site_user, afr_export_zip( [ 'saved_posts.csv' => $rows ] ) );
+afr_throws( fn() => ( new Import( new Archive( $site_user ), $site_user, $halt ) )->run( $queued, 100.0 ) );
+$site_keys = [ Archive::BACKLOG_CURSOR_META, Import::PENDING_META, Import::PROGRESS_META ];
+$stored    = [];
+foreach ( $site_keys as $key ) {
+	$stored[ $key ] = [ 'site' => metadata_exists( 'user', $site_user, afr_site_key( $key ) ), 'network' => metadata_exists( 'user', $site_user, $key ) ];
+}
+check(
+	'the backlog cursor, import queue and import progress are stored for this site only, not as network-wide user meta',
+	array_fill_keys( $site_keys, [ 'site' => true, 'network' => false ] ) === $stored && 42 === ( new Archive( $site_user ) )->backlog_cursor() && 2 === count( Import::pending( $site_user ) ),
+	$stored
+);
+Lifecycle::delete_user_archive( $site_user );
+$left = array_filter( $site_keys, fn( $key ) => metadata_exists( 'user', $site_user, afr_site_key( $key ) ) );
+check( 'deleting a user\'s archive on a site clears that site\'s cursor, queue and progress', [] === $left, $left );
+
+// Upgrading: state an earlier version kept as plain user meta moves to the site's key, and the site's administrators get
+// the capability on the site's first init (network activation only activates on the main site).
+$legacy = afr_user();
+update_user_meta( $legacy, Archive::BACKLOG_CURSOR_META, 7 );
+get_role( 'administrator' )->remove_cap( Plugin::CAP );
+delete_option( Storage::VERSION_OPTION );
+Storage::install();
+check(
+	'an upgrade moves a backlog cursor kept as plain user meta to this site\'s key',
+	7 === (int) get_user_meta( $legacy, afr_site_key( Archive::BACKLOG_CURSOR_META ), true ) && ! metadata_exists( 'user', $legacy, Archive::BACKLOG_CURSOR_META ) && 7 === ( new Archive( $legacy ) )->backlog_cursor()
+);
+check( 'a site\'s first init grants its administrators the capability', (bool) get_role( 'administrator' )->has_cap( Plugin::CAP ) );
 
 // Uninstall, both ways. Last: it drops the tables.
 delete_option( Plugin::OPTION_REMOVE_ON_UNINSTALL );
@@ -189,7 +237,7 @@ $login_kept = [ 'refresh_token' => 'x' ] === get_user_meta( $admin, 'afr_account
 $kept = 1 === afr_owned_items( $admin ) && 1 === afr_count( 'items', $admin ) && is_dir( $admin_dir );
 update_option( Plugin::OPTION_REMOVE_ON_UNINSTALL, 1 );
 $bystander = afr_user(); // No Reddit login: only the key sweep can find her cursor.
-update_user_meta( $bystander, Archive::BACKLOG_CURSOR_META, 42 );
+update_user_option( $bystander, Archive::BACKLOG_CURSOR_META, 42 );
 $admin_autosave = afr_autosave( $admin_item );
 Lifecycle::uninstall();
 $tables = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix . 'afr_' ) . '%' ) );
@@ -204,4 +252,4 @@ check(
 	'uninstall removes Reddit logins and cached tokens only when remove-on-uninstall is set',
 	$login_kept && '' === get_user_meta( $admin, 'afr_account', true ) && false === get_transient( 'afr_token_' . $admin )
 );
-check( 'uninstall removes the backlog cursor for every user', ! metadata_exists( 'user', $bystander, Archive::BACKLOG_CURSOR_META ) );
+check( 'uninstall removes the backlog cursor for every user', ! metadata_exists( 'user', $bystander, afr_site_key( Archive::BACKLOG_CURSOR_META ) ) );

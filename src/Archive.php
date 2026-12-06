@@ -19,7 +19,10 @@ class Archive {
 	const RECORDED_NEW   = 'new';
 	const RECORDED_MOVED = 'moved';
 	const RECORDED_SAME  = 'same';
-	/** User meta holding where the upvote-image backlog scan stopped; it belongs to the archive, not the login. */
+	/**
+	 * User option (per site, like the archive's tables) holding where the upvote-image backlog scan stopped: an
+	 * items row id, which means nothing on another site.
+	 */
 	const BACKLOG_CURSOR_META = '_afr_backlog_cursor';
 
 	private int $user_id;
@@ -263,14 +266,14 @@ class Archive {
 
 	/** Where the last backlog scan stopped (an items row id); 0 when it has not started. */
 	public function backlog_cursor(): int {
-		return (int) get_user_meta( $this->user_id, self::BACKLOG_CURSOR_META, true );
+		return (int) get_user_option( self::BACKLOG_CURSOR_META, $this->user_id );
 	}
 
 	public function set_backlog_cursor( int $id ): void {
 		if ( $id > 0 ) {
-			update_user_meta( $this->user_id, self::BACKLOG_CURSOR_META, $id );
+			update_user_option( $this->user_id, self::BACKLOG_CURSOR_META, $id );
 		} else {
-			delete_user_meta( $this->user_id, self::BACKLOG_CURSOR_META );
+			delete_user_option( $this->user_id, self::BACKLOG_CURSOR_META );
 		}
 	}
 

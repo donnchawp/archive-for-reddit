@@ -15,9 +15,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Import {
 	const BATCH = 100;
-	/** User meta: paths of uploaded exports waiting to be imported. The runner takes them from here. */
+	/** User option (per site): paths of uploaded exports waiting to be imported. The runner takes them from here. */
 	const PENDING_META = 'afr_pending_imports';
-	/** User meta: for an export part way through, hash => counts so far and how many rows are done. */
+	/** User option (per site): for an export part way through, hash => counts so far and how many rows are done. */
 	const PROGRESS_META = 'afr_import_progress';
 
 	private Archive $archive;
@@ -50,7 +50,7 @@ class Import {
 			return new JobResult( 0, true );
 		}
 
-		$all      = get_user_meta( $this->user_id, self::PROGRESS_META, true );
+		$all      = get_user_option( self::PROGRESS_META, $this->user_id );
 		$all      = is_array( $all ) ? $all : array();
 		$progress = ( $all[ $export->hash ] ?? array() ) + array( 'offset' => 0, 'new' => 0, 'already' => 0, 'at' => gmdate( 'Y-m-d H:i:s' ) );
 		$total    = count( $export->refs );
@@ -68,7 +68,7 @@ class Import {
 			// After every batch, so a run that dies (a fatal error, PHP's time limit) resumes where it got to.
 			if ( $progress['offset'] < $total ) {
 				$all[ $export->hash ] = $progress;
-				update_user_meta( $this->user_id, self::PROGRESS_META, $all );
+				update_user_option( $this->user_id, self::PROGRESS_META, $all );
 			}
 		}
 
@@ -91,7 +91,7 @@ class Import {
 			)
 		);
 		unset( $all[ $export->hash ] );
-		$all ? update_user_meta( $this->user_id, self::PROGRESS_META, $all ) : delete_user_meta( $this->user_id, self::PROGRESS_META );
+		$all ? update_user_option( $this->user_id, self::PROGRESS_META, $all ) : delete_user_option( $this->user_id, self::PROGRESS_META );
 		$this->discard( $zip_path );
 		return new JobResult( $done, true );
 	}
@@ -114,7 +114,7 @@ class Import {
 
 	/** @return list<string> */
 	public static function pending( int $user_id ): array {
-		$paths = get_user_meta( $user_id, self::PENDING_META, true );
+		$paths = get_user_option( self::PENDING_META, $user_id );
 		return is_array( $paths ) ? array_values( $paths ) : array();
 	}
 
@@ -148,7 +148,7 @@ class Import {
 		$paths = self::pending( $user_id );
 		if ( ! in_array( $stored, $paths, true ) ) {
 			$paths[] = $stored;
-			update_user_meta( $user_id, self::PENDING_META, $paths );
+			update_user_option( $user_id, self::PENDING_META, $paths );
 		}
 		return $stored;
 	}
@@ -162,7 +162,7 @@ class Import {
 
 	private function forget( string $zip_path ): void {
 		$paths = array_values( array_diff( self::pending( $this->user_id ), array( $zip_path ) ) );
-		$paths ? update_user_meta( $this->user_id, self::PENDING_META, $paths ) : delete_user_meta( $this->user_id, self::PENDING_META );
+		$paths ? update_user_option( $this->user_id, self::PENDING_META, $paths ) : delete_user_option( $this->user_id, self::PENDING_META );
 	}
 
 	/** Takes the stored zip off the queue and deletes it. */

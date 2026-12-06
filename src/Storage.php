@@ -9,7 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /** Bookkeeping tables. Items themselves are reddit_item posts. */
 class Storage extends BaseStorage {
-	const SCHEMA_VERSION = '2';
+	/** 3: per-site user options and the per-site capability grant. */
+	const SCHEMA_VERSION = '3';
 	const VERSION_OPTION = 'afr_schema_version';
 
 	public static function table( string $name ): string {
@@ -17,13 +18,38 @@ class Storage extends BaseStorage {
 		return $wpdb->prefix . 'afr_' . $name;
 	}
 
-	/** Create or update the tables when the stored schema version differs. */
+	/**
+	 * Sets the site up when its stored version differs: on the first init of each site (network activation only
+	 * activates on the main site) and after an upgrade. Creates or updates the tables, gives administrators the
+	 * capability, and moves per-site state an earlier version kept as plain user meta to this site's keys.
+	 */
 	public static function install(): void {
 		if ( self::SCHEMA_VERSION === get_option( self::VERSION_OPTION ) ) {
 			return;
 		}
 		( new self() )->create_tables();
+		$admin = get_role( 'administrator' );
+		if ( $admin ) {
+			$admin->add_cap( Plugin::CAP );
+		}
+		// Earlier versions kept these network-wide; their archive (and so their meaning) was the main site's.
+		if ( is_main_site() ) {
+			self::move_user_meta_to_site();
+		}
 		update_option( self::VERSION_OPTION, self::SCHEMA_VERSION );
+	}
+
+	private static function move_user_meta_to_site(): void {
+		global $wpdb;
+		foreach ( Lifecycle::SITE_USER_OPTIONS as $key ) {
+			$user_ids = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT user_id FROM $wpdb->usermeta WHERE meta_key = %s", $key ) );
+			foreach ( array_map( 'intval', $user_ids ) as $user_id ) {
+				if ( ! metadata_exists( 'user', $user_id, $wpdb->get_blog_prefix() . $key ) ) {
+					update_user_option( $user_id, $key, get_user_meta( $user_id, $key, true ) );
+				}
+				delete_user_meta( $user_id, $key );
+			}
+		}
 	}
 
 	protected function get_schema() {
