@@ -153,6 +153,31 @@ check(
 	substr( $html, 0, 400 )
 );
 
+// a failed connect through the callback route says so on the page it lands on
+$redirected = null;
+$catch      = function ( $location ) use ( &$redirected ) {
+	$redirected = $location;
+	throw new RuntimeException( 'redirected' );
+};
+add_filter( 'wp_redirect', $catch );
+$_GET = [ 'state' => 'not-the-state', 'code' => 'abc' ];
+afr_throws( function () {
+	require ARCHIVE_FOR_REDDIT_DIR . 'templates/callback.php';
+} );
+$_GET = [];
+remove_filter( 'wp_redirect', $catch );
+parse_str( (string) wp_parse_url( (string) $redirected, PHP_URL_QUERY ), $landing );
+$_GET = $landing;
+ob_start();
+Settings::render();
+$html = ob_get_clean();
+$_GET = [];
+check(
+	'a failed connect through the callback route lands on the settings page with an error notice',
+	null !== $redirected && str_contains( $html, 'notice-error' ) && str_contains( $html, 'Connecting to Reddit failed' ),
+	[ $redirected, $landing ]
+);
+
 // reconnect failing at /me
 foreach ( [ 500, 401 ] as $me_status ) {
 	$u = afr_user();

@@ -25,6 +25,8 @@ class Settings {
 		return array(
 			'saved'        => __( 'Settings saved.', 'archive-for-reddit' ),
 			'connected'    => __( 'Connected to Reddit.', 'archive-for-reddit' ),
+			// The callback route's failure; the reason is the account's last error, shown in the connection card.
+			'error'        => __( 'Connecting to Reddit failed. The reason is shown under Reddit connection.', 'archive-for-reddit' ),
 			'disconnected' => __( 'Disconnected from Reddit. Your archive is kept.', 'archive-for-reddit' ),
 			'site_saved'   => __( 'Site settings saved.', 'archive-for-reddit' ),
 			'import_queued'  => __( 'Export uploaded. It will be imported in the background.', 'archive-for-reddit' ),
@@ -73,7 +75,7 @@ class Settings {
 			'pending'        => Callback::pending( $user_id ),
 			'callback_url'   => App::url( 'callback' ),
 			'notice'         => $notices[ $notice ] ?? '',
-			'notice_type'    => in_array( $notice, array( 'import_not_zip', 'import_too_big', 'import_failed' ), true ) ? 'error' : 'success',
+			'notice_type'    => in_array( $notice, array( 'error', 'import_not_zip', 'import_too_big', 'import_failed' ), true ) ? 'error' : 'success',
 			'is_site_admin'  => current_user_can( 'manage_options' ),
 			'granted_roles'  => self::granted_roles(),
 			'remove_on_uninstall' => (bool) get_option( Plugin::OPTION_REMOVE_ON_UNINSTALL ),
