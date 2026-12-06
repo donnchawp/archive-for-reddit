@@ -22,22 +22,22 @@ Archive for Reddit keeps a permanent copy of what you save and upvote on Reddit,
 
 Each user who may use the plugin has their own archive. Nobody else sees it, administrators included.
 
-**Reddit app or links only.** Reddit no longer lets people create new API apps. If you still have an app of type "installed app" (for example one made for a third-party Reddit client), connect it for full content. Without one, the plugin still imports your export as links and shows each item's subreddit, title and source.
+**Reddit app or links only.** New Reddit API apps may not be available to everyone. If you still have an app of type "installed app" (for example one made for a third-party Reddit client), connect it for full content. Without one, the plugin still imports your export as links and shows each item's subreddit, title and source.
 
-**Pace.** Imports and fills run in batches of about 50 seconds. A large export (tens of thousands of rows) fills in over an hour or two. Reddit's API rate limit is shared by everything using the same app.
+**Pace.** Imports and fills run in batches of about 50 seconds. A large export (tens of thousands of rows) typically fills in over an hour or two; that is an estimate and depends on the export's size and your server's speed. Reddit's API rate limit is shared by everything using the same app.
 
 **Privacy.** Items are a private post type, checked against their owner on every read, and kept out of search, feeds and the REST API. Images are saved under `wp-content/uploads/archive-for-reddit/` and served only to their owner. Block direct access to that folder: Apache uses the `.htaccess` the plugin writes; on nginx add `location ^~ /wp-content/uploads/archive-for-reddit/ { deny all; }`. The settings page tells administrators whether the folder looks exposed, protected, or could not be checked. An uploads offload or CDN plugin makes that check read "protected" even when the origin folder is exposed.
 
 The Reddit refresh token is stored unencrypted in user meta.
 
-Deleting a user deletes their archive. On multisite each site keeps its own archive, and removing a user from a site deletes their archive on that site.
+Deleting a user deletes their archive. On multisite each site keeps its own archive, and removing a user from a site deletes their archive on that site. It also clears their import queue and progress, which are network-wide.
 
 == Installation ==
 
 1. Upload the plugin with its `vendor/` folder (or run `composer install --no-dev` in it) and activate it. It needs PHP 8.1. The archive page needs pretty permalinks (Settings > Permalinks, not Plain) to open; images and the CSV work wherever the server sends the request to WordPress.
 2. Open Tools > Reddit archive. To sync, enter your Reddit app's client ID and redirect URI and press Connect.
 3. To import your older items, request your data at reddit.com/settings/data-request, then upload the .zip on the same page. For a zip bigger than your server's upload limit, run `wp archive-for-reddit import <zip> --user=<id|login>` and then `wp archive-for-reddit run --user=<id|login>`.
-4. For steady progress, run the jobs from real cron: `*/10 * * * * wp archive-for-reddit run --path=/path/to/wordpress`
+4. For steady progress, run the jobs from real cron, as the web-server user rather than root: `*/10 * * * * wp archive-for-reddit run --path=/path/to/wordpress`
 
 == Frequently Asked Questions ==
 

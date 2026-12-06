@@ -29,7 +29,7 @@ Put the plugin in `wp-content/plugins/archive-for-reddit/`, run `composer instal
 
 ### With a Reddit app: full content
 
-Reddit stopped letting people create new API apps in November 2025. If you still have an app (for example one you made for a third-party Reddit client), you can connect it and get full content.
+New Reddit API apps may not be available to everyone. If you still have an app (for example one you made for a third-party Reddit client), you can connect it and get full content.
 
 1. At [reddit.com/prefs/apps](https://www.reddit.com/prefs/apps), open your existing app of type **installed app**. There is no secret to enter.
 2. In WordPress open Tools > Reddit archive. Enter the app's client ID and its redirect URI.
@@ -61,7 +61,7 @@ Only `saved_posts.csv`, `saved_comments.csv`, `post_votes.csv` and `comment_vote
 
 ### Expected pace
 
-Imports and fills are processed in runs of about 50 seconds. A large export (tens of thousands of rows) is imported within a few runs, and filling in the content then takes an hour or two. Fill requests 100 items at a time and pauses when Reddit asks it to wait. Reddit's API rate limit is per app, so it is shared with any other client using the same client ID. Images download at most one per second per user, and a 429 or 503 from an image host pauses the batch.
+Imports and fills are processed in runs of about 50 seconds. A large export (tens of thousands of rows) is typically imported within a few runs, and filling in the content then typically takes an hour or two. These are estimates: they depend on the export's size and your server's speed (tests measured about 50 ms per row of import). Fill requests 100 items at a time and pauses when Reddit asks it to wait. Reddit's API rate limit is per app, so it is shared with any other client using the same client ID. Images download at most one per second per user, and a 429 or 503 from an image host pauses the batch.
 
 ## Run it from real cron
 
@@ -71,7 +71,9 @@ WordPress's own cron only runs when someone visits the site. For steady progress
 */10 * * * * wp archive-for-reddit run --path=/path/to/wordpress
 ```
 
-`run` handles every user who has the capability and a connected account, a queued import or queued images. Options: `--user=<id|login>` for one user, and `--budget=<seconds>` (default 50; `0` keeps going until nothing is left, waiting out rate limits). Only one run per user happens at a time. `wp archive-for-reddit status [--user=<id|login>]` shows what a user's archive holds and where the connection stands.
+Run it as the web-server user (for example `www-data`), not root, so the files it writes stay readable by the site.
+
+`run` handles every user who has the capability and a connected account, a queued import or queued images. Options: `--user=<id|login>` for one user, and `--budget=<seconds>` (default 50; `0` keeps going until nothing is left, waiting out rate limits, each wait capped at 300 seconds). Only one run per user happens at a time. `wp archive-for-reddit status [--user=<id|login>]` shows what a user's archive holds and where the connection stands.
 
 ## Privacy
 
@@ -86,12 +88,12 @@ WordPress's own cron only runs when someone visits the site. For steady progress
   Administrators see a check on the settings page. The plugin requests a small test file in that folder and reports one of three states:
   - **exposed**: the file could be fetched without logging in. A warning with the rule above is shown.
   - **protected**: the request was refused or not found.
-  - **couldn't check**: the server did not answer clearly (no loopback requests, a firewall, a bad certificate). A warning is shown.
+  - **couldn't check**: the server did not answer clearly (no loopback requests, a firewall). A warning is shown.
 
   The answer is cached for 12 hours (an hour when it could not check); "Check again" re-runs it. If an offload or CDN plugin rewrites your uploads URL, the test asks the CDN and reads "protected" even when the origin folder is exposed. In that case check the origin yourself.
 - **The Reddit refresh token is stored unencrypted** in WordPress user meta. Anyone with database access can read it, as with any token a plugin keeps. Revoke the app's access in your Reddit account's app settings, or Disconnect, if you stop trusting the site.
 - **Deleting a WordPress user deletes their archive** (items, bookkeeping, images and their Reddit login), whatever the "attribute content to" choice. Items are never handed to someone else.
-- **Multisite:** each site keeps its own archive. Removing a user from a site deletes their archive on that site; their login and their other sites are untouched. The Reddit login is network-wide and ends only when the user is deleted. Super administrators are not specially handled: treat anyone with database or filesystem access as able to read archives.
+- **Multisite:** each site keeps its own archive. Removing a user from a site deletes their archive on that site; their login and their other sites are untouched. Removing a user from a site also clears their import queue and import progress, which are stored network-wide as plain user meta, so a queued import is lost on every site. The Reddit login is network-wide and ends only when the user is deleted. Uninstalling with "delete every archive" on clears Reddit logins and import state for all users network-wide, not just on that site. Super administrators are not specially handled: treat anyone with database or filesystem access as able to read archives.
 
 ## Migrating from the Python prototype
 
@@ -110,17 +112,19 @@ It copies items with their first-seen dates and order, archived text and downloa
 
 ## Running in Docker (official wordpress image)
 
-- **Image folder protection.** The Apache variants of the `wordpress` image honour the plugin's `.htaccess`, so the exposure check should read "protected". If a reverse proxy (nginx, Caddy, Traefik...) serves `/wp-content/uploads/` itself, put the deny rule in the proxy. The `-fpm` variants sit behind nginx and need the nginx rule above.
-- **WP-CLI.** The `wordpress` image has no WP-CLI. Run commands with the `wordpress:cli` image against the same volumes, database and network. As an example (adjust names, and copy the database settings your WordPress container uses; see the "wpcli" service in the `wordpress` image's documentation for the Compose form):
+The commands below are examples. They assume the image's environment-variable `wp-config.php`; they break with `*_FILE` secrets or a custom `wp-config.php`.
+
+- **Image folder protection.** The Apache variants of the `wordpress` image honour the plugin's `.htaccess`, so direct requests to the folder are refused. The exposure check may still read "couldn't check": it is a request from inside the container to your site URL, and with a published port (for example `-p 8080:80` and a site URL of `http://localhost:8080`) nothing listens on that port inside the container, so the connection is refused. The `.htaccess` protection applies even then. If a reverse proxy (nginx, Caddy, Traefik...) serves `/wp-content/uploads/` itself, put the deny rule in the proxy. The `-fpm` variants sit behind nginx and need the nginx rule above.
+- **WP-CLI.** The `wordpress` image has no WP-CLI. Run commands with the `wordpress:cli` image against the same volumes, database and network. It must run as the same user as the web server: the Debian/Apache images use uid 33, while `wordpress:cli` defaults to uid 82, so pass `--user 33:33` or it cannot write to the uploads volume. The Alpine `wordpress` variants use uid 82 and need no `--user`. Example (adjust names and copy the database settings your WordPress container uses):
 
   ```
-  docker run --rm --volumes-from <wp-container> --network container:<wp-container> \
+  docker run --rm --user 33:33 --volumes-from <wp-container> --network container:<wp-container> \
     -e WORDPRESS_DB_HOST=... -e WORDPRESS_DB_USER=... -e WORDPRESS_DB_PASSWORD=... -e WORDPRESS_DB_NAME=... \
     wordpress:cli wp archive-for-reddit status --user=<id|login>
   ```
 
-- **Real cron.** A line in the host's crontab that runs that same command with `run` in place of `status` takes the place of the cron line above. Without it, WP-Cron only fires when someone visits the site: slower, but it still finishes.
-- **Migration.** Copy the old tool's `data/` folder into a volume the container can see and write, and give that path to `migrate-python`.
+- **Real cron.** A line in the host's crontab that runs that same command (including `--user 33:33`) with `run` in place of `status` takes the place of the cron line above. Without it, WP-Cron only fires when someone visits the site: slower, but it still finishes.
+- **Migration.** Copy the old tool's `data/` folder into a volume the container can see, readable by uid 33 (and writable, if the database is in WAL mode), and give that path to `migrate-python`.
 - **pdo_sqlite.** The PHP images include it. If it is missing, `migrate-python` says so.
 - **PHP version.** Check it under Tools > Site Health > Info > Server.
 
