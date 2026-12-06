@@ -4,7 +4,7 @@ Tags: reddit, archive, backup, saved, bookmarks
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.1.0
+Stable tag: 0.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -58,6 +58,11 @@ Yes: `wp archive-for-reddit migrate-python <data_dir> --user=<id|login>`. It rea
 Deactivating keeps everything. Uninstalling keeps archives too, unless "Delete every archive, image and Reddit login when the plugin is uninstalled" is ticked under Site settings.
 
 == Changelog ==
+
+= 0.1.1 =
+* Search updates the results without reloading the page, so typed letters are no longer lost.
+* Markdown links in posts and comments are clickable.
+* Connecting with an app redirect address (for example redditisfun://auth) stays on the settings page, with a link to approve on Reddit in a new tab.
 
 = 0.1.0 =
 * First release.
