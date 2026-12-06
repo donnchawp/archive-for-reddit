@@ -10,6 +10,20 @@ final class ExportReader {
 		'comment_votes.csv'  => array( 'comment', 'upvoted', true ),
 	);
 
+	/** A real export's biggest file is a few MB: anything past this is a zip bomb or not an export. */
+	const MAX_FILE_BYTES = 67108864;
+
+	/**
+	 * Cheap check that a zip is safe to read: none of its export files inflates past MAX_FILE_BYTES.
+	 *
+	 * @throws \RuntimeException When it isn't a zip or a file is too big.
+	 */
+	public static function validate( string $path ): void {
+		$zip = self::open( $path );
+		iterator_to_array( self::entries( $zip ) );
+		$zip->close();
+	}
+
 	/** @param string $path A Reddit data export .zip, or a folder holding its CSV files. */
 	public static function read( string $path ): ExportResult {
 		$contents = is_dir( $path ) ? self::from_directory( $path ) : self::from_zip( $path );
@@ -54,18 +68,43 @@ final class ExportReader {
 		return $out;
 	}
 
-	private static function from_zip( string $path ): array {
+	private static function open( string $path ): \ZipArchive {
 		$zip = new \ZipArchive();
-		if ( true !== $zip->open( $path ) ) {
+		if ( true !== $zip->open( $path, \ZipArchive::RDONLY ) ) {
 			throw new \RuntimeException( 'Could not open the export as a zip file.' );
 		}
-		$out = array();
+		return $zip;
+	}
+
+	/**
+	 * The export files in a zip, by lower-cased name => entry index. Sizes come from the zip's directory,
+	 * so a bomb is refused before a byte is inflated.
+	 *
+	 * @return \Generator<string,int>
+	 * @throws \RuntimeException
+	 */
+	private static function entries( \ZipArchive $zip ): \Generator {
+		$seen = array();
 		for ( $i = 0; $i < $zip->numFiles; $i++ ) {
-			$name = $zip->getNameIndex( $i );
-			$base = strtolower( basename( $name ) );
-			if ( isset( self::FILES[ $base ] ) && ! isset( $out[ $base ] ) ) {
-				$out[ $base ] = (string) $zip->getFromIndex( $i );
+			$base = strtolower( basename( (string) $zip->getNameIndex( $i ) ) );
+			if ( ! isset( self::FILES[ $base ] ) || isset( $seen[ $base ] ) ) {
+				continue;
 			}
+			$seen[ $base ] = true;
+			$stat          = $zip->statIndex( $i );
+			if ( ! $stat || $stat['size'] > self::MAX_FILE_BYTES ) {
+				$zip->close();
+				throw new \RuntimeException( "$base is larger than " . ( self::MAX_FILE_BYTES / 1048576 ) . ' MB once unzipped, so it is not a Reddit export.' );
+			}
+			yield $base => $i;
+		}
+	}
+
+	private static function from_zip( string $path ): array {
+		$zip = self::open( $path );
+		$out = array();
+		foreach ( self::entries( $zip ) as $base => $i ) {
+			$out[ $base ] = (string) $zip->getFromIndex( $i );
 		}
 		$zip->close();
 		return $out;

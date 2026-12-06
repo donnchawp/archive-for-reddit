@@ -17,8 +17,7 @@ class Media {
 	const TIMEOUT   = 30;
 	/** Imgur answers HTTP 200 with this picture for images that were deleted. */
 	const PLACEHOLDERS = array( 'https://i.imgur.com/removed.png' );
-	const EXTENSIONS   = array( 'jpg', 'jpeg', 'png', 'gif', 'webp' );
-	/** Only these types are kept when the URL names no extension: an SVG, for one, can carry script. */
+	/** The image types kept, by what the file really is, and the extension each is saved under. */
 	const MIME_EXT     = array(
 		'image/jpeg' => 'jpg',
 		'image/png'  => 'png',
@@ -26,6 +25,7 @@ class Media {
 		'image/webp' => 'webp',
 	);
 	const DEFAULT_WAIT = 60;
+	const MAX_WAIT     = 3600;
 
 	/** @var array<int,float> user id => when their last download started, kept across runs in this process. */
 	private static array $last_download = array();
@@ -93,7 +93,7 @@ class Media {
 			return false;
 		}
 
-		$response = wp_remote_get(
+		$response = wp_safe_remote_get(
 			$row->url,
 			array(
 				'timeout'             => self::TIMEOUT,
@@ -105,10 +105,12 @@ class Media {
 				'user-agent'          => 'wordpress:archive-for-reddit:v' . ARCHIVE_FOR_REDDIT_VERSION,
 			)
 		);
-		$verdict  = $this->judge( $response, $tmp, $row->url );
+		$verdict  = $this->judge( $response, $tmp );
 		if ( is_string( $verdict ) ) {
 			$name = $row->n . '.' . $verdict;
 			if ( rename( $tmp, "$dir/$name" ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- same folder, so atomic.
+				// The temp file is private to the job's OS user: give the image the permissions uploads get, so the web server can read it.
+				chmod( "$dir/$name", defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : ( fileperms( ABSPATH . 'index.php' ) & 0777 | 0644 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.chmod_chmod
 				$this->queue->done( $id, $this->user_id . '/' . $row->fullname . '/' . $name );
 				return true;
 			}
@@ -126,17 +128,17 @@ class Media {
 
 	/**
 	 * @param array|\WP_Error $response
-	 * @return string|int|null The extension to save under when it is a good image, seconds to wait when the
+	 * @return string|int|null The extension to save under (from the file's own type) when it is a good image, seconds to wait when the
 	 *                         host asked, null for a failed attempt.
 	 */
-	private function judge( $response, string $tmp, string $url ): string|int|null {
+	private function judge( $response, string $tmp ): string|int|null {
 		if ( is_wp_error( $response ) ) {
 			return null;
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
 		if ( 429 === $status || 503 === $status ) {
 			$wait = (int) wp_remote_retrieve_header( $response, 'retry-after' );
-			return $wait > 0 ? $wait : self::DEFAULT_WAIT;
+			return $wait > 0 ? min( $wait, self::MAX_WAIT ) : self::DEFAULT_WAIT;
 		}
 		if ( 200 !== $status ) {
 			return null;
@@ -156,13 +158,7 @@ class Media {
 		if ( ! $size || $size > self::MAX_BYTES ) {
 			return null;
 		}
-		$ext = strtolower( pathinfo( (string) wp_parse_url( $url, PHP_URL_PATH ), PATHINFO_EXTENSION ) );
-		if ( ! in_array( $ext, self::EXTENSIONS, true ) ) {
-			$ext = self::MIME_EXT[ $mime ] ?? '';
-		}
-		if ( '' === $ext ) {
-			return null;
-		}
-		return 'jpeg' === $ext ? 'jpg' : $ext;
+		// What the host says is only a hint: the bytes decide, and only these types are kept (an SVG can carry script).
+		return self::MIME_EXT[ (string) wp_get_image_mime( $tmp ) ] ?? null;
 	}
 }

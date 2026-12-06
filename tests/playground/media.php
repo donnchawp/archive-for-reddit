@@ -23,10 +23,21 @@ function afr_media_dir( int $user ): string {
 	return wp_upload_dir()['basedir'] . "/archive-for-reddit/$user";
 }
 
-$jpeg = "\xFF\xD8\xFF\xE0 fake jpeg bytes";
+/** A real 1x1 image of the type: the job looks inside the file, not just at what the host says it is. */
+function afr_image( string $type = 'jpeg' ): string {
+	$img = imagecreatetruecolor( 1, 1 );
+	ob_start();
+	'png' === $type ? imagepng( $img ) : ( 'gif' === $type ? imagegif( $img ) : imagejpeg( $img ) );
+	return (string) ob_get_clean();
+}
+
+$jpeg = afr_image( 'jpeg' );
+$png  = afr_image( 'png' );
 
 // a download lands under <user>/<fullname>/<n>.<ext>
 $m1 = afr_user();
+$protect = MediaQueue::root();
+array_map( 'unlink', glob( "$protect/{.htaccess,index.php}", GLOB_BRACE ) );
 ( new MediaQueue( $m1 ) )->add( 't3_abc', [ 'https://i.redd.it/abc.jpeg' ] );
 $fake   = fake_reddit( [ 'i.redd.it/abc.jpeg' => [ 200, $jpeg, [ 'Content-Type' => 'image/jpeg' ] ] ] );
 $result = afr_media_run( $m1 );
@@ -35,9 +46,13 @@ $file   = afr_media_dir( $m1 ) . '/t3_abc/1.jpg';
 check(
 	'downloads to <user>/<fullname>/<n>.jpg and marks done',
 	'done' === $row->status && "$m1/t3_abc/1.jpg" === $row->local_path && $jpeg === (string) @file_get_contents( $file )
-		&& [ 'index.php' ] !== [] && [] === glob( afr_media_dir( $m1 ) . '/t3_abc/.part-*' ) && $result->finished && 1 === $result->done,
+		&& [ 'index.php' ] !== [] && [] === glob( afr_media_dir( $m1 ) . '/t3_abc/.part-*' ) && $result->finished && 1 === $result->done
+		&& is_file( "$protect/.htaccess" ) && is_file( "$protect/index.php" ),
 	[ $row, $result ]
 );
+$mode     = fileperms( $file ) & 0777;
+$expected = defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : ( fileperms( ABSPATH . 'index.php' ) & 0777 | 0644 );
+check( 'a saved image gets the permissions WordPress gives uploads, not the temp file\'s 0600', $expected === $mode && 0600 !== $mode, [ decoct( $mode ), decoct( $expected ) ] );
 $req = $fake->requests[0]['args'];
 check( 'the download streams to a file, follows redirects and has a timeout', ! empty( $req['stream'] ) && ! empty( $req['filename'] ) && 5 === $req['redirection'] && 30 === (int) $req['timeout'], $req );
 $fake->remove();
@@ -45,9 +60,30 @@ $fake->remove();
 // the extension comes from the content type when the URL has none
 $m2 = afr_user();
 ( new MediaQueue( $m2 ) )->add( 't3_png', [ 'https://i.redd.it/noext' ] );
-$fake = fake_reddit( [ 'i.redd.it/noext' => [ 200, 'png', [ 'Content-Type' => 'image/png; charset=binary' ] ] ] );
+$fake = fake_reddit( [ 'i.redd.it/noext' => [ 200, $png, [ 'Content-Type' => 'image/png; charset=binary' ] ] ] );
 afr_media_run( $m2 );
 check( 'an extension-less URL takes its extension from the content type', "$m2/t3_png/1.png" === afr_media_row( $m2, 't3_png' )->local_path );
+$fake->remove();
+
+// the file must be an image whatever the host calls it, and its type names the extension
+$mx = afr_user();
+( new MediaQueue( $mx ) )->add( 't3_lie', [ 'https://i.redd.it/lie.jpg' ] );
+( new MediaQueue( $mx ) )->add( 't3_ext', [ 'https://i.redd.it/ext.jpg' ] );
+$fake = fake_reddit( [
+	'i.redd.it/lie.jpg' => [ 200, '<html>not an image</html>', [ 'Content-Type' => 'image/jpeg' ] ],
+	'i.redd.it/ext.jpg' => [ 200, $png, [ 'Content-Type' => 'image/png' ] ],
+] );
+afr_media_run( $mx );
+check( 'html served as image/jpeg is a failed attempt', 1 === (int) afr_media_row( $mx, 't3_lie' )->attempts && 'done' !== afr_media_row( $mx, 't3_lie' )->status && ! is_dir( afr_media_dir( $mx ) . '/t3_lie' ) );
+check( 'the extension follows what the file is, not the URL', "$mx/t3_ext/1.png" === afr_media_row( $mx, 't3_ext' )->local_path && is_file( afr_media_dir( $mx ) . '/t3_ext/1.png' ) );
+$fake->remove();
+
+// private and loopback hosts: WordPress refuses them (and redirects to them) when asked to; the fake answers before that check runs, so the request must ask
+$mp = afr_user();
+( new MediaQueue( $mp ) )->add( 't3_priv', [ 'http://127.0.0.1/a.jpg' ] );
+$fake = fake_reddit( [ '127.0.0.1/a.jpg' => [ 200, $jpeg, [ 'Content-Type' => 'image/jpeg' ] ] ] );
+afr_media_run( $mp );
+check( 'image requests ask WordPress to reject private and loopback addresses', 1 === count( $fake->requests ) && true === ( $fake->requests[0]['args']['reject_unsafe_urls'] ?? null ), $fake->requests );
 $fake->remove();
 
 // not an image
@@ -71,7 +107,7 @@ $fake->remove();
 // imgur's removed placeholder
 $m4 = afr_user();
 ( new MediaQueue( $m4 ) )->add( 't3_gone', [ 'https://i.imgur.com/gone.jpg' ] );
-$fake = fake_reddit( [ 'i.imgur.com/gone.jpg' => [ 200, 'placeholder', [ 'Content-Type' => 'image/png' ], 'https://i.imgur.com/removed.png' ] ] );
+$fake = fake_reddit( [ 'i.imgur.com/gone.jpg' => [ 200, $png, [ 'Content-Type' => 'image/png' ], 'https://i.imgur.com/removed.png' ] ] );
 afr_media_run( $m4 );
 $row = afr_media_row( $m4, 't3_gone' );
 check( 'imgur removed.png redirect is a failed attempt', 1 === (int) $row->attempts && 'done' !== $row->status && ! is_dir( afr_media_dir( $m4 ) . '/t3_gone' ), $row );
@@ -99,6 +135,10 @@ $m7 = afr_user();
 $fake   = fake_reddit( [ 'i.redd.it/rl.jpg' => [ 429, '', [ 'Retry-After' => '120' ] ] ] );
 $result = afr_media_run( $m7 );
 check( '429 with Retry-After 120 returns wait 120 and doesn\'t count an attempt', 120 === $result->wait_seconds && ! $result->finished && 0 === (int) afr_media_row( $m7, 't3_rl' )->attempts, $result );
+$fake->remove();
+$fake   = fake_reddit( [ 'i.redd.it/rl.jpg' => [ 429, '', [ 'Retry-After' => '99999999' ] ] ] );
+$result = afr_media_run( $m7 );
+check( 'a huge Retry-After is clamped to an hour', 3600 === $result->wait_seconds, $result );
 $fake->remove();
 $fake   = fake_reddit( [ 'i.redd.it/rl.jpg' => [ 503, '' ] ] );
 $result = afr_media_run( $m7 );

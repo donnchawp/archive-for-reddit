@@ -64,4 +64,27 @@ make_zip( "$tmp/bom.zip", [ 'saved_posts.csv' => "\xEF\xBB\xBFID,PermaLink\nabc,
 $m = ExportReader::read( "$tmp/bom.zip" );
 check( 'headers match case-insensitively and a BOM is ignored', 1 === count( $m->refs ) && 't3_abc' === $m->refs[0]->fullname && array() === $m->warnings, $m );
 
+$big = "$tmp/big.csv";
+$h   = fopen( $big, 'w' );
+fwrite( $h, "id,permalink\n" );
+for ( $i = 0; $i < 65; $i++ ) {
+	fwrite( $h, str_repeat( ' ', 1048576 ) );
+}
+fclose( $h );
+$z = new ZipArchive();
+$z->open( "$tmp/bomb.zip", ZipArchive::CREATE | ZipArchive::OVERWRITE );
+$z->addFile( $big, 'saved_posts.csv' );
+$z->close();
+unlink( $big );
+foreach ( [ 'read' => fn() => ExportReader::read( "$tmp/bomb.zip" ), 'validate' => fn() => ExportReader::validate( "$tmp/bomb.zip" ) ] as $how => $call ) {
+	$caught = null;
+	try {
+		$call();
+	} catch ( RuntimeException $e ) {
+		$caught = $e;
+	}
+	check( "a file inflating past 64 MB is refused by $how before it is read", $caught && str_contains( $caught->getMessage(), 'saved_posts.csv' ), $caught?->getMessage() );
+}
+check( 'a normal export passes validate', null === ExportReader::validate( "$tmp/one.zip" ) );
+
 finish();

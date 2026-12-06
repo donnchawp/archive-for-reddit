@@ -21,6 +21,7 @@ class Settings {
 			'site_saved'   => __( 'Site settings saved.', 'archive-for-reddit' ),
 			'import_queued'  => __( 'Export uploaded. It will be imported in the background.', 'archive-for-reddit' ),
 			'import_known'   => __( 'That export was already imported.', 'archive-for-reddit' ),
+			'import_too_big' => __( 'That zip holds files far bigger than a Reddit export has. Upload the .zip you downloaded from Reddit.', 'archive-for-reddit' ),
 			'import_not_zip' => __( 'That file is not a zip. Upload the .zip you downloaded from Reddit.', 'archive-for-reddit' ),
 			'import_failed'  => __( 'The upload failed. Check the file size against the limit shown below, or use WP-CLI.', 'archive-for-reddit' ),
 		);
@@ -63,7 +64,7 @@ class Settings {
 			'pending'        => Callback::pending( $user_id ),
 			'callback_url'   => App::url( 'callback' ),
 			'notice'         => $notices[ $notice ] ?? '',
-			'notice_type'    => in_array( $notice, array( 'import_not_zip', 'import_failed' ), true ) ? 'error' : 'success',
+			'notice_type'    => in_array( $notice, array( 'import_not_zip', 'import_too_big', 'import_failed' ), true ) ? 'error' : 'success',
 			'is_site_admin'  => current_user_can( 'manage_options' ),
 			'granted_roles'  => self::granted_roles(),
 			'remove_on_uninstall' => (bool) get_option( Plugin::OPTION_REMOVE_ON_UNINSTALL ),
@@ -144,18 +145,16 @@ class Settings {
 			return 'import_not_zip';
 		}
 		$zip->close();
+		try {
+			Export\ExportReader::validate( $path );
+		} catch ( \RuntimeException $e ) {
+			return 'import_too_big';
+		}
 		$hash = (string) hash_file( 'sha256', $path );
 		if ( Jobs\Import::imported( $user_id, $hash ) ) {
 			return 'import_known';
 		}
-		Uploads::protect();
-		$dir = Uploads::imports_dir( $user_id );
-		$dest = "$dir/$hash.zip";
-		if ( ! wp_mkdir_p( $dir ) || ( ! is_file( $dest ) && ! copy( $path, $dest ) ) ) {
-			return 'import_failed';
-		}
-		Jobs\Import::queue( $user_id, $dest );
-		return 'import_queued';
+		return false === Jobs\Import::queue( $user_id, $path ) ? 'import_failed' : 'import_queued';
 	}
 
 	/* admin-post handlers. */

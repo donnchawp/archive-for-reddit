@@ -1,7 +1,7 @@
 <?php
 namespace ArchiveForReddit\Jobs;
 
-use ArchiveForReddit\{Archive, Storage};
+use ArchiveForReddit\{Archive, Storage, Uploads};
 use ArchiveForReddit\Export\ExportReader;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -33,6 +33,11 @@ class Import {
 
 	/** @param float $deadline Same clock as above: no further batch starts after it. */
 	public function run( string $zip_path, float $deadline ): JobResult {
+		// Only copies kept by queue() are ours to read and delete, never a file the user pointed us at.
+		if ( ! self::is_stored( $this->user_id, $zip_path ) ) {
+			$this->forget( $zip_path );
+			return new JobResult( 0, true, null, array( 'Refusing to import a file outside the archive\'s imports folder.' ) );
+		}
 		try {
 			$export = ExportReader::read( $zip_path );
 		} catch ( \RuntimeException $e ) {
@@ -110,18 +115,50 @@ class Import {
 		return is_array( $paths ) ? array_values( $paths ) : array();
 	}
 
-	public static function queue( int $user_id, string $zip_path ): void {
+	/**
+	 * Copies a zip into the user's private imports folder (named by its hash) and queues the copy; the
+	 * original is left alone. A path already in that folder is queued as it is.
+	 *
+	 * @return string|false Where the copy is, or false when it couldn't be stored.
+	 */
+	public static function queue( int $user_id, string $zip_path ): string|false {
+		Uploads::protect();
+		$dir = Uploads::imports_dir( $user_id );
+		if ( ! wp_mkdir_p( $dir ) ) {
+			return false;
+		}
+		if ( self::is_stored( $user_id, $zip_path ) ) {
+			$stored = $zip_path;
+		} else {
+			$hash   = hash_file( 'sha256', $zip_path );
+			$stored = "$dir/$hash.zip";
+			if ( false === $hash || ( ! is_file( $stored ) && ! copy( $zip_path, $stored ) ) ) {
+				return false;
+			}
+		}
 		$paths = self::pending( $user_id );
-		if ( ! in_array( $zip_path, $paths, true ) ) {
-			$paths[] = $zip_path;
+		if ( ! in_array( $stored, $paths, true ) ) {
+			$paths[] = $stored;
 			update_user_meta( $user_id, self::PENDING_META, $paths );
 		}
+		return $stored;
 	}
 
-	/** Takes the zip off the queue and deletes it. */
-	private function discard( string $zip_path ): void {
+	/** Whether the file sits directly in the user's imports folder. */
+	private static function is_stored( int $user_id, string $path ): bool {
+		$dir  = realpath( Uploads::imports_dir( $user_id ) );
+		$file = realpath( $path );
+		return false !== $dir && false !== $file && dirname( $file ) === $dir && is_file( $file );
+	}
+
+	private function forget( string $zip_path ): void {
 		$paths = array_values( array_diff( self::pending( $this->user_id ), array( $zip_path ) ) );
 		$paths ? update_user_meta( $this->user_id, self::PENDING_META, $paths ) : delete_user_meta( $this->user_id, self::PENDING_META );
+	}
+
+	/** Takes the stored zip off the queue and deletes it. */
+	private function discard( string $zip_path ): void {
+		$this->forget( $zip_path );
 		wp_delete_file( $zip_path );
 	}
 }

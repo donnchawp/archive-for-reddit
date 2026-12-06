@@ -23,7 +23,9 @@ function afr_export_zip( ?array $files = null ): string {
 	return $path;
 }
 
+/** Runs the import on a zip: one outside the user's imports folder is queued (copied in) first. */
 function afr_import( int $user, string $zip, float $deadline = 0.0 ) {
+	$zip = Import::queue( $user, $zip );
 	return ( new Import( new Archive( $user ), $user ) )->run( $zip, $deadline ?: microtime( true ) + 60 );
 }
 
@@ -62,10 +64,11 @@ check(
 // re-import
 $before = [ afr_import_count( 'items', $i1 ), afr_row( $i1, 't3_1xd5rls' )->saved_exported ];
 $again  = afr_export_zip();
-$res    = afr_import( $i1, $again );
+$stored = Import::queue( $i1, $again );
+$res    = afr_import( $i1, $stored );
 check(
 	're-importing the same zip is skipped and changes nothing',
-	$res->finished && 0 === $res->done && 1 === count( afr_import_rows( $i1 ) ) && $before === [ afr_import_count( 'items', $i1 ), afr_row( $i1, 't3_1xd5rls' )->saved_exported ] && ! file_exists( $again ),
+	$res->finished && 0 === $res->done && 1 === count( afr_import_rows( $i1 ) ) && $before === [ afr_import_count( 'items', $i1 ), afr_row( $i1, 't3_1xd5rls' )->saved_exported ] && ! file_exists( $stored ) && file_exists( $again ),
 	[ $res, afr_import_rows( $i1 ) ]
 );
 
@@ -86,7 +89,7 @@ check(
 // resuming in batches
 $i3   = afr_user();
 $many = "id,permalink\n" . implode( "\n", array_map( fn( $i ) => "m$i,https://www.reddit.com/r/pics/comments/m$i/t/", range( 1, 450 ) ) ) . "\n";
-$zip3 = afr_export_zip( [ 'saved_posts.csv' => $many ] );
+$zip3 = Import::queue( $i3, afr_export_zip( [ 'saved_posts.csv' => $many ] ) );
 $res  = afr_import( $i3, $zip3, microtime( true ) - 1 );
 check( 'a passed deadline imports nothing and keeps the zip', ! $res->finished && 0 === afr_import_count( 'items', $i3 ) && file_exists( $zip3 ) && [] === afr_import_rows( $i3 ) );
 // A clock that lets one batch through, then reports the deadline passed.
@@ -109,8 +112,43 @@ check(
 $i4  = afr_user();
 $bad = tempnam( sys_get_temp_dir(), 'afr' );
 file_put_contents( $bad, 'not a zip' );
-$res = afr_import( $i4, $bad );
-check( 'a broken zip reports an error, records nothing and is discarded', $res->finished && 1 === count( $res->errors ) && [] === afr_import_rows( $i4 ) && ! file_exists( $bad ), $res );
+$bad_stored = Import::queue( $i4, $bad );
+$res        = afr_import( $i4, $bad_stored );
+check( 'a broken zip reports an error, records nothing and is discarded', $res->finished && 1 === count( $res->errors ) && [] === afr_import_rows( $i4 ) && ! file_exists( $bad_stored ) && [] === Import::pending( $i4 ), $res );
+
+// a zip whose CSV inflates past the cap
+function afr_bomb_zip(): string {
+	$csv = tempnam( sys_get_temp_dir(), 'afr' );
+	$h   = fopen( $csv, 'w' );
+	fwrite( $h, "id,permalink\n" );
+	$chunk = str_repeat( ' ', 1048576 );
+	for ( $i = 0; $i < 65; $i++ ) {
+		fwrite( $h, $chunk );
+	}
+	fclose( $h );
+	$zip  = new ZipArchive();
+	$path = tempnam( sys_get_temp_dir(), 'afr' );
+	$zip->open( $path, ZipArchive::OVERWRITE );
+	$zip->addFile( $csv, 'saved_posts.csv' );
+	$zip->close();
+	unlink( $csv );
+	return $path;
+}
+$i7   = afr_user();
+$bomb = afr_bomb_zip();
+check( 'an export with a file inflating past 64 MB is refused at upload', 'import_too_big' === Settings::store_import( $i7, $bomb, 'bomb.zip' ) && [] === Import::pending( $i7 ) );
+$stored = Import::queue( $i7, $bomb );
+$res    = afr_import( $i7, $stored );
+check( 'a queued zip inflating past 64 MB is discarded with an error instead of being read', $res->finished && 1 === count( $res->errors ) && ! file_exists( $stored ) && [] === Import::pending( $i7 ) && [] === afr_import_rows( $i7 ), $res );
+unlink( $bomb );
+
+// the user's own file is never touched
+$i8      = afr_user();
+$outside = afr_export_zip();
+$stored  = Import::queue( $i8, $outside );
+check( 'queueing an outside zip leaves the original file in place', file_exists( $outside ) && str_starts_with( $stored, Uploads::imports_dir( $i8 ) . '/' ) && is_file( $stored ) && [ $stored ] === Import::pending( $i8 ) );
+$res = ( new Import( new Archive( $i8 ), $i8 ) )->run( $outside, microtime( true ) + 60 );
+check( 'import refuses a path outside the user\'s imports folder and doesn\'t delete it', 1 === count( $res->errors ) && file_exists( $outside ) && 0 === afr_import_count( 'items', $i8 ), $res );
 
 // warnings from the reader reach the summary
 $i5  = afr_user();
@@ -149,6 +187,8 @@ unset( $_REQUEST['_wpnonce'] );
 
 // the folder is closed to the web
 $root = ArchiveForReddit\MediaQueue::root();
+array_map( 'unlink', glob( "$root/{.htaccess,index.php}", GLOB_BRACE ) );
+Plugin::activate();
 check(
 	'uploads folder has a deny .htaccess after activation',
 	str_contains( (string) @file_get_contents( "$root/.htaccess" ), 'Deny from all' ) && str_contains( (string) @file_get_contents( "$root/.htaccess" ), 'Require all denied' ) && is_file( "$root/index.php" ),
