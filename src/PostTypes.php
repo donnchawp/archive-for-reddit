@@ -23,16 +23,17 @@ class PostTypes {
 				'public'              => false,
 				'publicly_queryable'  => false,
 				'exclude_from_search' => true,
-				'show_ui'             => true,
-				'show_in_menu'        => true,
+				// No wp-admin screens: the archive is read at /reddit-archive/ and written only by its jobs.
+				'show_ui'             => false,
+				'show_in_menu'        => false,
 				'show_in_nav_menus'   => false,
 				'show_in_rest'        => false,
 				'has_archive'         => false,
 				'rewrite'             => false,
 				'query_var'           => false,
 				'can_export'          => false,
-				// The screens need the plugin's capability. Nobody creates items by hand, or edits,
-				// publishes or reads other people's; Privacy narrows the rest to the item's author.
+				// Nobody creates, edits, deletes or publishes items through WordPress; Privacy refuses
+				// edit_post and delete_post outright and narrows read_post to the item's author.
 				'capability_type'     => 'post',
 				'map_meta_cap'        => true,
 				'capabilities'        => array(

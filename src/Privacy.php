@@ -30,7 +30,10 @@ class Privacy {
 		return $clauses;
 	}
 
-	/** read_post, edit_post and delete_post on an item need its author, holding the capability. */
+	/**
+	 * read_post on an item needs its author, holding the capability. edit_post and delete_post are refused to
+	 * everyone, the author included: only the plugin's jobs write items, and they don't check capabilities.
+	 */
 	public static function map_meta_cap( array $caps, string $cap, int $user_id, array $args ): array {
 		if ( ! in_array( $cap, array( 'read_post', 'edit_post', 'delete_post' ), true ) || empty( $args[0] ) ) {
 			return $caps;
@@ -40,7 +43,7 @@ class Privacy {
 			return $caps;
 		}
 		// do_not_allow also stops a multisite super admin, who otherwise passes every check.
-		return $user_id && (int) $post->post_author === $user_id ? array( Plugin::CAP ) : array( 'do_not_allow' );
+		return 'read_post' === $cap && $user_id && (int) $post->post_author === $user_id ? array( Plugin::CAP ) : array( 'do_not_allow' );
 	}
 
 	/** Any query that can return items returns only the current user's: nobody's, for a visitor or cron. */

@@ -77,7 +77,7 @@ Run it as the web-server user (for example `www-data`), not root, so the files i
 
 ## Privacy
 
-- Every read path checks that the current user owns the item: the viewer, image serving, the CSV download and the wp-admin list and edit screens. Items are a private post type, kept out of site search, feeds, sitemaps and the REST API. A site administrator cannot see another user's items either.
+- Every read path checks that the current user owns the item: the viewer, image serving and the CSV download. Items are a private post type with no wp-admin screens, kept out of site search, feeds, sitemaps and the REST API. Nobody can edit or delete an item through WordPress, its owner included; only the plugin's background jobs write them. A site administrator cannot see another user's items either.
 - Images are saved in `wp-content/uploads/archive-for-reddit/<user>/<item>/` and served by the plugin only to their owner. They are not added to the media library and no resized copies are made.
 - **Block direct access to that folder.** On activation the plugin writes an `.htaccess` file there, which Apache honours. On nginx, add this and reload:
 

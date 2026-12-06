@@ -61,8 +61,6 @@ $owner = afr_user();
 ( new WP_User( $owner ) )->add_cap( Plugin::CAP );
 $admin = afr_user();
 ( new WP_User( $admin ) )->set_role( 'administrator' );
-$editor = afr_user();
-( new WP_User( $editor ) )->set_role( 'editor' );
 
 $archive = new Archive( $owner );
 $archive->record_api( afr_item( 'pva', [ 'title' => 'Secret pva title', 'subreddit' => 'OwnerOnlySub' ] ), 'saved', '2019-05-01 12:00:00', 0 );
@@ -72,14 +70,26 @@ $item = afr_post( $owner, 't3_pva' );
 ( new Archive( $admin ) )->record_api( afr_item( 'pvz' ), 'saved', $run, 0 );
 $admin_item = afr_post( $admin, 't3_pvz' );
 
-check( 'the owner can read and edit her own item', user_can( $owner, 'read_post', $item->ID ) && user_can( $owner, 'edit_post', $item->ID ) );
+check( 'the owner can read her own item', user_can( $owner, 'read_post', $item->ID ) );
+wp_set_current_user( $owner );
+check(
+	'nobody edits or deletes an item through WordPress, the owner included: the archive is written only by its jobs',
+	! current_user_can( 'edit_post', $item->ID ) && ! current_user_can( 'delete_post', $item->ID ),
+	[ current_user_can( 'edit_post', $item->ID ), current_user_can( 'delete_post', $item->ID ) ]
+);
+// The gates wp-admin/edit.php?post_type=… and post.php?action=edit pass before showing anything: the type has a UI, then the capability.
+$ui_types = get_post_types( [ 'show_ui' => true ] );
+$screens  = [
+	'list' => in_array( PostTypes::ITEM, $ui_types, true ) && current_user_can( get_post_type_object( PostTypes::ITEM )->cap->edit_posts ),
+	'edit' => in_array( PostTypes::ITEM, $ui_types, true ) && current_user_can( 'edit_post', $item->ID ),
+];
+check( 'the owner is refused at the wp-admin Reddit items list and edit screens', [ 'list' => false, 'edit' => false ] === $screens, $screens );
+wp_set_current_user( 0 );
 check( 'admin B can\'t read_post, edit_post or delete_post A\'s item', ! user_can( $admin, 'read_post', $item->ID ) && ! user_can( $admin, 'edit_post', $item->ID ) && ! user_can( $admin, 'delete_post', $item->ID ) );
 ( new WP_User( $owner ) )->remove_cap( Plugin::CAP );
 check( 'the owner can\'t read her items once the capability is taken away', ! user_can( $owner, 'read_post', $item->ID ) );
 ( new WP_User( $owner ) )->add_cap( Plugin::CAP );
 
-$type = get_post_type_object( PostTypes::ITEM );
-check( 'an editor without the capability can\'t reach the Reddit items screen; the owner and admin can', ! user_can( $editor, $type->cap->edit_posts ) && user_can( $owner, $type->cap->edit_posts ) && user_can( $admin, $type->cap->edit_posts ) );
 $sub_tax = get_taxonomy( PostTypes::SUBREDDIT );
 check( 'admin B can\'t list or search subreddit terms (they name what other users archived)', ! user_can( $admin, $sub_tax->cap->manage_terms ) && ! user_can( $admin, $sub_tax->cap->assign_terms ) );
 
