@@ -16,6 +16,9 @@ class Archive {
 	/** The order listings are synced in. */
 	const SOURCES_ORDER = array( 'upvoted', 'saved' );
 	const FILL_ATTEMPTS = 3;
+	const RECORDED_NEW   = 'new';
+	const RECORDED_MOVED = 'moved';
+	const RECORDED_SAME  = 'same';
 	/** User meta holding where the upvote-image backlog scan stopped; it belongs to the archive, not the login. */
 	const BACKLOG_CURSOR_META = '_afr_backlog_cursor';
 
@@ -70,6 +73,33 @@ class Archive {
 		$row = $this->update_row( $row, $changes );
 		$this->write( $row, $use_content ? $item : null );
 		return true;
+	}
+
+	/**
+	 * For Migrate only: like record_api, but an item already listed for the source keeps the earlier of its
+	 * first-seen and sort dates and the new ones (never later), so an archive that synced before migrating ends up
+	 * with the prototype's older dates. Normal syncs use record_api, which never changes a recorded date.
+	 *
+	 * @return string RECORDED_NEW, RECORDED_MOVED (a date became earlier) or RECORDED_SAME.
+	 */
+	public function record_earlier( Item $item, string $source, string $seen_gmt, int $position, string $sort_base_gmt ): string {
+		if ( $this->record_api( $item, $source, $seen_gmt, $position, $sort_base_gmt ) ) {
+			return self::RECORDED_NEW;
+		}
+		$row     = $this->row( $item->fullname );
+		$sort    = SortDate::api_sort( $sort_base_gmt, $position );
+		$changes = array();
+		if ( $seen_gmt < $row->{"{$source}_first_seen"} ) {
+			$changes["{$source}_first_seen"] = $seen_gmt;
+		}
+		if ( null === $row->{"{$source}_sort"} || $sort < $row->{"{$source}_sort"} ) {
+			$changes["{$source}_sort"] = $sort;
+		}
+		if ( ! $changes ) {
+			return self::RECORDED_SAME;
+		}
+		$this->write( $this->update_row( $row, $changes ), null );
+		return self::RECORDED_MOVED;
 	}
 
 	/** True when the Reddit API has listed the item for that source (export marks don't count). */

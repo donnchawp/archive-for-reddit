@@ -81,7 +81,13 @@ class Cli {
 	/**
 	 * Copies the Python prototype's archive into a user's archive: items with their first-seen dates and
 	 * order, archived text and downloaded images. Reads the data folder without changing it; running it again
-	 * adds nothing.
+	 * adds nothing, except images an earlier run could not copy.
+	 *
+	 * If the archive already holds items from a sync, those items move to the prototype's first-seen and sort dates
+	 * when those are earlier (never later); everything else about them is left as it is.
+	 *
+	 * The database is opened read-only, but one in WAL mode (the prototype's default) needs its folder writable for
+	 * lock files: on a read-only folder, copy the data folder somewhere writable and migrate the copy.
 	 *
 	 * ## OPTIONS
 	 *
@@ -109,9 +115,10 @@ class Cli {
 		}
 		self::say(
 			sprintf(
-				'User %d: %d items added, %d images copied, %d images left to download, %d carried over as failed, %d items skipped (no usable data).',
+				'User %d: %d items added, %d existing items moved to earlier dates, %d images copied, %d images left to download, %d carried over as failed, %d items skipped (no usable data).',
 				$user_id,
 				$result['items'],
+				$result['moved'],
 				$result['media'],
 				$result['queued'],
 				$result['failed'],

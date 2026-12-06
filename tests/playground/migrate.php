@@ -65,7 +65,11 @@ $fixture = ARCHIVE_FOR_REDDIT_DIR . 'tests/fixtures/prototype';
 $data    = afr_proto_dir();
 afr_copy_tree( $fixture, $data );
 $mu = afr_user();
-$r1 = Migrate::run( $mu, $data );
+// The prototype keeps its database in WAL mode (header bytes 18-19 are 2): so does the fixture.
+$wal_header = bin2hex( substr( (string) file_get_contents( "$data/archive.db" ), 18, 2 ) );
+$db_before  = md5_file( "$data/archive.db" );
+$r1         = Migrate::run( $mu, $data );
+check( 'a WAL-mode archive.db is read without being changed', '0202' === $wal_header && $db_before === md5_file( "$data/archive.db" ), $wal_header );
 
 // first-seen dates and sources per item
 global $wpdb;
@@ -85,6 +89,7 @@ $gone = afr_post( $mu, 't3_gone' );
 check(
 	'tombstoned item keeps archived text',
 	'Archived words from before the post was removed.' === $gone->post_content && 'Where did it go' === $gone->post_title && 1 === (int) $mrow( 't3_gone' )->filled
+		&& 'erin' === get_post_meta( $gone->ID, '_afr_author', true )
 		&& str_contains( (string) $mrow( 't3_gone' )->raw_json, 'Archived words' ),
 	$gone
 );
@@ -122,7 +127,7 @@ sleep( 1 ); // so a file copied again would show a new modification time
 $r2 = Migrate::run( $mu, $data );
 check(
 	'running twice changes nothing',
-	[ 'items' => 0, 'media' => 0, 'queued' => 0, 'failed' => 0, 'skipped' => 0 ] === $r2 && $before === afr_state_snapshot( $mu ),
+	[ 'items' => 0, 'moved' => 0, 'media' => 0, 'queued' => 0, 'failed' => 0, 'skipped' => 0 ] === $r2 && $before === afr_state_snapshot( $mu ),
 	[ $r2 ]
 );
 
@@ -200,7 +205,97 @@ try {
 Runner::release( $lu, $lock );
 check( 'a held per-user lock refuses the migration and writes nothing', str_contains( $err, 'in progress' ) && 0 === count( afr_state_snapshot( $lu )[0] ), $err );
 $after = Migrate::run( $lu, $data );
-check( 'the migration frees the lock when it ends', 5 === $after['items'] && null !== ( $again = Runner::acquire( $lu, 5 ) ) && ! Runner::release( $lu, $again ) );
+$again = Runner::acquire( $lu, 5 );
+check( 'the migration frees the lock when it ends', 5 === $after['items'] && null !== $again );
+Runner::release( $lu, $again );
+
+// A migration that throws part way (no media table) must not leave the user locked out.
+$broken = afr_proto_dir();
+$pdo    = new PDO( "sqlite:$broken/archive.db" );
+$pdo->exec( 'CREATE TABLE items (fullname TEXT PRIMARY KEY, kind TEXT, subreddit TEXT, author TEXT, title TEXT, body TEXT, url TEXT, permalink TEXT, created_utc INTEGER, upvoted_first_seen TEXT, saved_first_seen TEXT, raw_json TEXT)' );
+$pdo = null;
+$bu  = afr_user();
+try {
+	Migrate::run( $bu, $broken );
+	$err = '';
+} catch ( RuntimeException $e ) {
+	$err = $e->getMessage();
+}
+$again = Runner::acquire( $bu, 5 );
+check( 'the lock is freed when the migration fails part way', str_contains( $err, 'archive.db' ) && null !== $again, $err );
+Runner::release( $bu, $again );
+
+// A WAL database in a read-only folder can't be opened read-only (SQLite needs to write its lock files): say what to do.
+$ro = afr_proto_dir();
+afr_copy_tree( $fixture, $ro );
+chmod( "$ro/archive.db", 0444 );
+chmod( $ro, 0555 );
+try {
+	Migrate::run( afr_user(), $ro );
+	$err = '';
+} catch ( RuntimeException $e ) {
+	$err = $e->getMessage();
+}
+chmod( $ro, 0755 );
+check( 'a read-only folder is refused with advice to copy it somewhere writable', str_contains( $err, 'archive.db' ) && str_contains( $err, 'copy the whole data folder somewhere writable' ), $err );
+
+// Re-runs repair images: a copy that failed, or a row the plugin queued (or gave up on) before migrating.
+$ru = afr_user();
+$rd = afr_proto_dir();
+afr_copy_tree( $fixture, $rd );
+rename( "$rd/media/t3_x/0.jpg", "$rd/media/t3_x/0.jpg.away" );
+$first = Migrate::run( $ru, $rd );
+$row1  = afr_media_row( $ru, 't3_x' );
+rename( "$rd/media/t3_x/0.jpg.away", "$rd/media/t3_x/0.jpg" );
+$second = Migrate::run( $ru, $rd );
+$row2   = afr_media_row( $ru, 't3_x' );
+check(
+	'a re-run copies an image whose first copy failed',
+	0 === $first['media'] && 'pending' === $row1->status && 1 === $second['media'] && 'done' === $row2->status
+		&& is_file( afr_media_dir( $ru ) . '/t3_x/1.jpg' ) && "$ru/t3_x/1.jpg" === $row2->local_path,
+	[ $first, $row1, $second, $row2 ]
+);
+
+$pu = afr_user();
+$pq = new ArchiveForReddit\MediaQueue( $pu );
+$pq->add( 't3_x', [ 'https://i.redd.it/x.jpg' ] ); // as the plugin's own sync would have
+for ( $i = 0; $i < ArchiveForReddit\MediaQueue::MAX_ATTEMPTS; $i++ ) {
+	$pq->failed_attempt( (int) afr_media_row( $pu, 't3_x' )->id ); // ...and gave up: the image is gone from Reddit
+}
+$gave_up = afr_media_row( $pu, 't3_x' )->status;
+$pr      = Migrate::run( $pu, $data );
+$prow    = afr_media_row( $pu, 't3_x' );
+check(
+	'an image the plugin gave up on is replaced by the prototype\'s file',
+	'failed' === $gave_up && 1 === $pr['media'] && 'done' === $prow->status && "$pu/t3_x/1.jpg" === $prow->local_path && is_file( afr_media_dir( $pu ) . '/t3_x/1.jpg' ),
+	[ $gave_up, $pr, $prow ]
+);
+
+// Migrating after the plugin synced: overlapping items take the earlier of the two dates, never a later one.
+$su = afr_user();
+$sa = new Archive( $su );
+$sa->record_api( afr_item( 'x' ), 'saved', '2026-04-01 00:00:00', 5 ); // the prototype saw it earlier (2026-03-01 12:00)
+$sa->record_api( afr_item( 'gone' ), 'upvoted', '2026-01-01 00:00:00', 0 ); // the plugin saw it earlier than the prototype did
+$sr = Migrate::run( $su, $data );
+check(
+	'migrating after a plugin sync moves overlapping items to their earlier prototype dates',
+	1 === $sr['moved'] && 3 === $sr['items']
+		&& '2026-03-01 12:00:00' === afr_row( $su, 't3_x' )->saved_first_seen && '2026-03-01 12:00:00' === afr_row( $su, 't3_x' )->saved_sort
+		&& '2026-03-01 12:00:00' === afr_post( $su, 't3_x' )->post_date_gmt
+		&& '2026-01-01 00:00:00' === afr_row( $su, 't3_gone' )->upvoted_first_seen && '2026-01-01 00:00:00' === afr_post( $su, 't3_gone' )->post_date_gmt
+		&& 'Title x' === afr_post( $su, 't3_x' )->post_title,
+	[ $sr, afr_row( $su, 't3_x' ), afr_row( $su, 't3_gone' ) ]
+);
+$sr2 = Migrate::run( $su, $data );
+check( 'migrating again after that moves nothing further', 0 === $sr2['moved'] && 0 === $sr2['items'], $sr2 );
+
+// Rows the migration can't trust are counted, not silently dropped.
+$bad  = afr_proto_make( [ [ 't3_ok1', null, '2026-07-01T00:00:00Z', 1 ], [ 't3_bad1', null, 'not a date', 2 ], [ 't3_bad2', null, '2026-07-01T00:00:00Z', 3 ] ] );
+$pdo  = new PDO( "sqlite:$bad/archive.db" );
+$pdo->exec( "UPDATE items SET raw_json = replace(raw_json, 't3_bad2', 't3_other') WHERE fullname = 't3_bad2'" );
+$pdo  = null;
+$kr   = Migrate::run( afr_user(), $bad );
+check( 'an item with an unreadable date or someone else\'s data is skipped and counted', 1 === $kr['items'] && 2 === $kr['skipped'], $kr );
 
 // Progress every 100 items, then at the end.
 $many = [];
