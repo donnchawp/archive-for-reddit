@@ -51,7 +51,9 @@ final class ExportReader {
 					$skipped['down' === $row['direction'] ? 'down' : 'none']++;
 					continue;
 				}
-				$refs[] = new ExportRef( ( 'post' === $kind ? 't3_' : 't1_' ) . $row['id'], $kind, $source, $row['permalink'] );
+				// Exports list bare ids, but an id that already carries its prefix must not get a second one.
+				$id     = preg_replace( '/^t[13]_/', '', $row['id'] );
+				$refs[] = new ExportRef( ( 'post' === $kind ? 't3_' : 't1_' ) . $id, $kind, $source, $row['permalink'] );
 			}
 		}
 		return new ExportResult( $refs, $skipped, $warnings, $hash );

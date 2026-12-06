@@ -64,6 +64,10 @@ make_zip( "$tmp/bom.zip", [ 'saved_posts.csv' => "\xEF\xBB\xBFID,PermaLink\nabc,
 $m = ExportReader::read( "$tmp/bom.zip" );
 check( 'headers match case-insensitively and a BOM is ignored', 1 === count( $m->refs ) && 't3_abc' === $m->refs[0]->fullname && array() === $m->warnings, $m );
 
+make_zip( "$tmp/prefixed.zip", [ 'saved_posts.csv' => "id,permalink\nt3_abc,https://www.reddit.com/r/a/comments/abc/t/\nbare,https://www.reddit.com/r/a/comments/bare/t/\n", 'saved_comments.csv' => "id,permalink\nt1_c1,https://www.reddit.com/r/a/comments/p/t/c1/\n" ] );
+$x = array_map( fn( $ref ) => $ref->fullname, ExportReader::read( "$tmp/prefixed.zip" )->refs );
+check( 'ids already carrying their t3_/t1_ prefix are not prefixed twice; bare ids get one', [ 't3_abc', 't3_bare', 't1_c1' ] === $x, $x );
+
 $big = "$tmp/big.csv";
 $h   = fopen( $big, 'w' );
 fwrite( $h, "id,permalink\n" );
