@@ -121,6 +121,25 @@ check(
 	[ $res, $summary ]
 );
 
+// a run killed part way (a fatal error, PHP's time limit) keeps the batches it finished
+$i3k    = afr_user();
+$zip3k  = Import::queue( $i3k, afr_export_zip( [ 'saved_posts.csv' => $many ] ) );
+$killed = function () {
+	static $n = 0;
+	if ( $n++ >= 2 ) {
+		throw new RuntimeException( 'killed' );
+	}
+	return 0.0;
+};
+afr_throws( fn() => ( new Import( new Archive( $i3k ), $i3k, $killed ) )->run( $zip3k, 100.0 ) );
+$res     = afr_import( $i3k, $zip3k );
+$summary = json_decode( (string) ( afr_import_rows( $i3k )[0]->summary ?? '' ), true );
+check(
+	'a run killed after two batches resumes where they ended: the next run counts them as its own, not as already archived',
+	$res->finished && 450 === afr_import_count( 'items', $i3k ) && 450 === ( $summary['new'] ?? null ) && 0 === ( $summary['already'] ?? null ),
+	[ $res, $summary ]
+);
+
 // a file that isn't an export
 $i4  = afr_user();
 $bad = tempnam( sys_get_temp_dir(), 'afr' );

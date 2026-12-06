@@ -58,14 +58,17 @@ class Import {
 
 		while ( $progress['offset'] < $total ) {
 			if ( ( $this->clock )() >= $deadline ) {
-				$all[ $export->hash ] = $progress;
-				update_user_meta( $this->user_id, self::PROGRESS_META, $all );
 				return new JobResult( $done, false );
 			}
 			foreach ( array_slice( $export->refs, $progress['offset'], self::BATCH ) as $ref ) {
 				$this->archive->mark_exported( $ref, $progress['at'] ) ? ++$progress['new'] : ++$progress['already'];
 				++$progress['offset'];
 				++$done;
+			}
+			// After every batch, so a run that dies (a fatal error, PHP's time limit) resumes where it got to.
+			if ( $progress['offset'] < $total ) {
+				$all[ $export->hash ] = $progress;
+				update_user_meta( $this->user_id, self::PROGRESS_META, $all );
 			}
 		}
 

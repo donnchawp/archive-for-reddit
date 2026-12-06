@@ -86,6 +86,10 @@ class Runner {
 	}
 
 	private static function run_locked( int $user_id, int $budget_seconds, bool $follow_up ): JobResult {
+		// Room for the budget and the slack the lock allows. Where PHP sets no limit (the CLI), none is imposed.
+		if ( 0 !== (int) ini_get( 'max_execution_time' ) && function_exists( 'set_time_limit' ) ) {
+			set_time_limit( $budget_seconds + self::LOCK_SLACK );
+		}
 		$deadline = microtime( true ) + $budget_seconds;
 		$now_gmt  = gmdate( 'Y-m-d H:i:s' );
 		$archive  = new Archive( $user_id );
@@ -114,17 +118,31 @@ class Runner {
 			}
 		};
 
+		/**
+		 * Runs a job. One that throws (WordPress refusing a post, a bug) gives an error result like any other, so it
+		 * gets last_error and the error wait instead of ending the run. A refused login is the caller's to handle.
+		 */
+		$attempt = static function ( callable $job ): JobResult {
+			try {
+				return $job();
+			} catch ( AuthFailed $e ) {
+				throw $e;
+			} catch ( \Throwable $e ) {
+				return new JobResult( 0, false, null, array( $e->getMessage() ) );
+			}
+		};
+
 		foreach ( Import::pending( $user_id ) as $path ) {
 			if ( microtime( true ) >= $deadline ) {
 				$finished = false;
 				break;
 			}
-			$take( ( new Import( $archive, $user_id ) )->run( $path, $deadline ) );
+			$take( $attempt( fn() => ( new Import( $archive, $user_id ) )->run( $path, $deadline ) ) );
 		}
 
 		if ( 'connected' === $account->status ) {
 			if ( self::sync_due( $archive, $account ) ) {
-				$result = ( new Sync( $archive, $media, $client, $account->username ) )->run( $now_gmt, $deadline );
+				$result = $attempt( fn() => ( new Sync( $archive, $media, $client, $account->username ) )->run( $now_gmt, $deadline ) );
 				// A refused login marks the account (through the client): nothing to retry until it's reconnected.
 				$take( $result, 'connected' === $account->status );
 				$synced    = $result->finished && ! $result->errors;
@@ -133,7 +151,7 @@ class Runner {
 			// Reddit asked us to wait: Fill would only be turned away too.
 			if ( 'connected' === $account->status && null === $sync_wait ) {
 				try {
-					$take( ( new Fill( $archive, $media, $client, $account->imported_upvote_images ) )->run( $deadline ) );
+					$take( $attempt( fn() => ( new Fill( $archive, $media, $client, $account->imported_upvote_images ) )->run( $deadline ) ) );
 				} catch ( AuthFailed $e ) {
 					$errors[] = $e->getMessage();
 					self::mark_needs_reconnect( $user_id, $e->getMessage() );
@@ -142,7 +160,7 @@ class Runner {
 			}
 		}
 
-		$take( ( new Media( $media, $user_id ) )->run( $deadline ) );
+		$take( $attempt( fn() => ( new Media( $media, $user_id ) )->run( $deadline ) ) );
 
 		$present = self::record( $user_id, $synced ? $now_gmt : null, array_values( array_unique( $errors ) ) );
 		if ( ! $present ) {

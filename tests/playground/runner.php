@@ -403,3 +403,31 @@ check(
 	[ $late_left, array_column( $fake->requests, 'route' ) ]
 );
 $fake->remove();
+
+// A job that throws (here: WordPress refusing to save a post) is an error like any other, not the end of the run.
+$boom = afr_runner_user();
+( new MediaQueue( $boom ) )->add( 't3_boomimg', [ 'https://i.redd.it/boomimg.jpg' ] );
+$fake = fake_reddit( [
+	AFR_TOKEN                            => afr_token_route(),
+	'oauth.reddit.com/user/spez/upvoted' => afr_page( [ 'boom' ], null ),
+	'oauth.reddit.com/user/spez/saved'   => afr_page( [], null ),
+	'i.redd.it/boomimg.jpg'              => [ 200, $jpeg, [ 'Content-Type' => 'image/jpeg' ] ],
+] );
+add_filter( 'wp_insert_post_empty_content', '__return_true' );
+$thrown = null;
+try {
+	$result = Runner::run_user( $boom, 50 );
+} catch ( Throwable $e ) {
+	$thrown = $e;
+}
+remove_filter( 'wp_insert_post_empty_content', '__return_true' );
+$account = Account::get( $boom );
+$events  = afr_events( $boom );
+check(
+	'a job that throws is recorded as the run\'s error, later jobs still run, and the retry comes after the error wait',
+	null === $thrown && ! $result->finished && str_contains( $account->last_error, 'Could not save' ) && 0 === afr_pending_media( $boom )
+		&& 1 === count( $events ) && abs( $events[0]['ts'] - ( time() + Runner::ERROR_WAIT ) ) <= 5,
+	[ $thrown ? $thrown->getMessage() : null, $account->last_error, $events ]
+);
+$fake->remove();
+wp_clear_scheduled_hook( Runner::HOOK, [ $boom ] );
