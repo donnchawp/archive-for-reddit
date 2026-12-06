@@ -376,3 +376,30 @@ $fake = fake_reddit( [
 $result = Runner::run_user( $gone, 50 );
 check( 'a user deleted during their run gets no follow-up event', ! $result->finished && [] === afr_events( $gone ), [ $result, afr_events( $gone ) ] );
 $fake->remove();
+
+// A user deleted while their run is writing (another process; here, during the listing request) leaves nothing
+// behind: what the run writes after the delete is the runner's to clear up.
+$late = afr_runner_user();
+$fake = fake_reddit( [
+	AFR_TOKEN                            => afr_token_route(),
+	'oauth.reddit.com/user/spez/upvoted' => function () use ( $late ) {
+		wp_delete_user( $late );
+		return afr_page( [ 'late' ], null, [ 'late' => 1 ] );
+	},
+	'oauth.reddit.com/user/spez/saved'   => afr_page( [ 'late2' ], null ),
+	'i.redd.it/late.jpg'                 => [ 200, $jpeg, [ 'Content-Type' => 'image/jpeg' ] ],
+] );
+Runner::run_user( $late, 50 );
+$late_left = [
+	'posts'  => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = 'reddit_item' AND post_author = %d", $late ) ),
+	'items'  => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Storage::table( 'items' ) . ' WHERE user_id = %d', $late ) ),
+	'media'  => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Storage::table( 'media' ) . ' WHERE user_id = %d', $late ) ),
+	'state'  => (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Storage::table( 'listing_state' ) . ' WHERE user_id = %d', $late ) ),
+	'folder' => file_exists( MediaQueue::root() . "/$late" ),
+];
+check(
+	'a user deleted while their run is in progress leaves no posts, rows or image folder behind',
+	[ 'posts' => 0, 'items' => 0, 'media' => 0, 'state' => 0, 'folder' => false ] === $late_left,
+	[ $late_left, array_column( $fake->requests, 'route' ) ]
+);
+$fake->remove();

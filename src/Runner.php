@@ -145,6 +145,10 @@ class Runner {
 		$take( ( new Media( $media, $user_id ) )->run( $deadline ) );
 
 		$present = self::record( $user_id, $synced ? $now_gmt : null, array_values( array_unique( $errors ) ) );
+		if ( ! $present ) {
+			// Deleted while this run was going: the delete cleared what existed then, not what was written since.
+			Lifecycle::delete_user_archive( $user_id );
+		}
 
 		$wait = $waits ? min( $waits ) : null;
 		if ( ! $finished && $follow_up && $present ) {
