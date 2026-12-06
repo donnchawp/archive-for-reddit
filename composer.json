@@ -10,7 +10,10 @@
 	"autoload": {
 		"psr-4": {
 			"ArchiveForReddit\\": "src/"
-		}
+		},
+		"files": [
+			"src/Reddit/Errors.php"
+		]
 	},
 	"config": {
 		"autoloader-suffix": "ArchiveForReddit"

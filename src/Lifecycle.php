@@ -34,6 +34,9 @@ class Lifecycle {
 			$wpdb->delete( Storage::table( $table ), array( 'user_id' => $user_id ) );
 		}
 		self::delete_dir( MediaQueue::root() . '/' . $user_id );
+		// The Reddit login goes with the archive it fed.
+		delete_user_meta( $user_id, Account::META );
+		delete_transient( Account::token_transient( $user_id ) );
 	}
 
 	/** When an item's post is deleted, its bookkeeping row, media rows and images go with it. */
@@ -84,6 +87,10 @@ class Lifecycle {
 			$wpdb->query( 'DROP TABLE IF EXISTS ' . Storage::table( $table ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		}
 		self::delete_dir( MediaQueue::root() );
+		foreach ( get_users( array( 'meta_key' => Account::META, 'fields' => 'ID', 'number' => -1 ) ) as $user_id ) { // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+			delete_user_meta( (int) $user_id, Account::META );
+			delete_transient( Account::token_transient( (int) $user_id ) );
+		}
 		foreach ( wp_roles()->role_objects as $role ) {
 			$role->remove_cap( Plugin::CAP );
 		}

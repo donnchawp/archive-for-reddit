@@ -161,7 +161,10 @@ check(
 
 // Uninstall, both ways. Last: it drops the tables.
 delete_option( Plugin::OPTION_REMOVE_ON_UNINSTALL );
+update_user_meta( $admin, 'afr_account', [ 'refresh_token' => 'x' ] );
+set_transient( 'afr_token_' . $admin, 'acc', 3600 );
 Lifecycle::uninstall();
+$login_kept = [ 'refresh_token' => 'x' ] === get_user_meta( $admin, 'afr_account', true ) && 'acc' === get_transient( 'afr_token_' . $admin );
 $kept = 1 === afr_owned_items( $admin ) && 1 === afr_count( 'items', $admin ) && is_dir( $admin_dir );
 update_option( Plugin::OPTION_REMOVE_ON_UNINSTALL, 1 );
 $admin_autosave = afr_autosave( $admin_item );
@@ -173,4 +176,8 @@ check(
 	$kept && 0 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = %s", PostTypes::ITEM ) ) && [] === $tables && 0 === $terms && $admin_autosave > 0 && ! get_post( $admin_autosave )
 		&& ! file_exists( wp_upload_dir()['basedir'] . '/archive-for-reddit' ) && false === get_option( Plugin::OPTION_REMOVE_ON_UNINSTALL ) && ! get_role( 'administrator' )->has_cap( Plugin::CAP ),
 	[ $kept, $tables, $terms ]
+);
+check(
+	'uninstall removes Reddit logins and cached tokens only when remove-on-uninstall is set',
+	$login_kept && '' === get_user_meta( $admin, 'afr_account', true ) && false === get_transient( 'afr_token_' . $admin )
 );
