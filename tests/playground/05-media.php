@@ -57,6 +57,21 @@ $req = $fake->requests[0]['args'];
 check( 'the download streams to a file, follows redirects and has a timeout', ! empty( $req['stream'] ) && ! empty( $req['filename'] ) && 5 === $req['redirection'] && 30 === (int) $req['timeout'], $req );
 $fake->remove();
 
+// An item folder that can't be made (here a file is in the way; on a server, uploads owned by another user) is a
+// failed attempt: tempnam() would quietly put the image in the system temp folder instead.
+$mt   = afr_user();
+$temp = sys_get_temp_dir() . '/1.jpg';
+@unlink( $temp );
+wp_mkdir_p( Uploads::user_dir( $mt ) );
+file_put_contents( Uploads::user_dir( $mt ) . '/t3_x', 'in the way' );
+( new MediaQueue( $mt ) )->add( 't3_x', [ 'https://i.redd.it/x.jpg' ] );
+$fake = fake_reddit( [ 'i.redd.it/x.jpg' => [ 200, $jpeg, [ 'Content-Type' => 'image/jpeg' ] ] ] );
+@afr_media_run( $mt ); // tempnam() raises a notice when it falls back.
+$row = afr_media_row( $mt, 't3_x' );
+check( 'an item folder that can\'t be made is a failed attempt, and nothing lands in the system temp folder', 'pending' === $row->status && 1 === (int) $row->attempts && null === $row->local_path && ! file_exists( $temp ), [ $row, file_exists( $temp ) ] );
+@unlink( $temp );
+$fake->remove();
+
 // the extension comes from the content type when the URL has none
 $m2 = afr_user();
 ( new MediaQueue( $m2 ) )->add( 't3_png', [ 'https://i.redd.it/noext' ] );

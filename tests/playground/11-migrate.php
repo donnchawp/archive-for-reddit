@@ -185,6 +185,20 @@ check(
 	[ $fr, $st ]
 );
 
+// An item folder that can't be made: the image is left to download, not copied into the system temp folder.
+$bu   = afr_user();
+$temp = sys_get_temp_dir() . '/1.jpg';
+@unlink( $temp );
+$bd = afr_proto_make( [ [ 't3_ok', null, '2026-05-01T00:00:00Z', 100 ] ], [ [ 't3_ok', 'https://i.redd.it/ok.jpg', 'media/t3_ok/0.jpg', 'done' ] ] );
+wp_mkdir_p( "$bd/media/t3_ok" );
+file_put_contents( "$bd/media/t3_ok/0.jpg", $jpeg );
+wp_mkdir_p( afr_media_dir( $bu ) );
+file_put_contents( afr_media_dir( $bu ) . '/t3_ok', 'in the way' );
+$br = @Migrate::run( $bu, $bd ); // tempnam() raises a notice when it falls back.
+$bs = array_column( afr_media_rows( $bu ), 'status', 'fullname' );
+check( 'migrate: an item folder that can\'t be made leaves the image to download, and nothing lands in the system temp folder', 0 === $br['media'] && 1 === $br['queued'] && 'pending' === ( $bs['t3_ok'] ?? null ) && ! file_exists( $temp ), [ $br, $bs, file_exists( $temp ) ] );
+@unlink( $temp );
+
 // Reading problems and the per-user lock.
 try {
 	Migrate::run( $fu, afr_proto_dir() );

@@ -25,8 +25,20 @@ class Uploads {
 		self::protect();
 		$dir = self::user_dir( $user_id ) . '/' . $fullname;
 		wp_mkdir_p( $dir );
-		$tmp = tempnam( $dir, '.part-' );
-		return false === $tmp ? null : $tmp;
+		if ( ! is_dir( $dir ) ) {
+			return null;
+		}
+		$tmp = @tempnam( $dir, '.part-' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a fallback is caught below.
+		if ( false === $tmp ) {
+			return null;
+		}
+		// tempnam() quietly falls back to the system temp folder when it can't write here (uploads owned by another
+		// user): the image would be "saved" where nothing serves it.
+		if ( realpath( dirname( $tmp ) ) !== realpath( $dir ) ) {
+			wp_delete_file( $tmp );
+			return null;
+		}
+		return $tmp;
 	}
 
 	/** Renames a filled temp file from reserve() to $name beside it, readable by the web server. */
