@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 $afr_body    = trim( preg_replace( "/\n\s*\n(\s*\n)+/", "\n\n", $item->body ) );
-$afr_long    = strlen( $afr_body ) > 320 || substr_count( $afr_body, "\n" ) >= 4;
+$afr_long    = mb_strlen( $afr_body ) > 320 || substr_count( $afr_body, "\n" ) >= 4;
 $afr_tomb    = in_array( $item->body, array( '[deleted]', '[removed]' ), true );
 $afr_images  = $item->images;
 ?>

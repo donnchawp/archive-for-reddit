@@ -19,9 +19,9 @@ if ( ! $item->images ) {
 	<div class="afr-cap">
 		<div class="afr-t"><?php echo esc_html( $item->title ); ?></div>
 		<div class="afr-m">
-			<?php echo esc_html( 'r/' . $item->subreddit ); ?>
+			<?php echo '' === $item->subreddit ? '' : esc_html( 'r/' . $item->subreddit ); ?>
 			<?php if ( null !== $item->created ) : ?>
-				· <?php echo esc_html( wp_date( 'j M Y', $item->created ) ); ?>
+				<?php echo '' === $item->subreddit ? '' : '·'; ?> <?php echo esc_html( wp_date( 'j M Y', $item->created ) ); ?>
 			<?php endif; ?>
 		</div>
 	</div>

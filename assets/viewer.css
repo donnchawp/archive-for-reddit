@@ -1,5 +1,5 @@
 /* Archive viewer. Colours follow the system light/dark setting; nothing is loaded from elsewhere. */
-.wp-app-body.afr-body { margin: 0; background: #f6f5f2; white-space: normal; }
+.wp-app-body.afr-page { margin: 0; background: #f6f5f2; white-space: normal; }
 .afr {
 	color-scheme: light dark;
 	--bg: #f6f5f2; --card: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e4e2dc; --accent: #c2410c; --chip: #efece6; --shade: rgba(0, 0, 0, .88);
@@ -7,7 +7,7 @@
 	font: 15px/1.55 -apple-system, system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-	.wp-app-body.afr-body { background: #141416; }
+	.wp-app-body.afr-page { background: #141416; }
 	.afr { --bg: #141416; --card: #1c1c1f; --ink: #ececee; --muted: #9a9aa2; --line: #2b2b30; --accent: #fb923c; --chip: #26262b; }
 }
 .afr *, .afr *::before, .afr *::after { box-sizing: border-box; }
@@ -52,7 +52,7 @@
 .afr .afr-title a:hover { text-decoration: underline; }
 .afr-comment-on { font-size: 13px; color: var(--muted); margin: 6px 0 2px; }
 .afr-muted { font-size: 13px; color: var(--muted); font-style: italic; margin-top: 4px; }
-.afr-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; }
+.afr-page { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; }
 .afr-body.afr-tomb { font-style: italic; color: var(--muted); }
 /* Clamped only once the script that offers "Show more" is running; without it the text shows in full. */
 .afr.afr-js .afr-body.afr-clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }

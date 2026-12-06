@@ -87,6 +87,28 @@ check(
 );
 check( 'pager links to the next page and keeps the filters', str_contains( afr_view( $vp, [ 'sub' => 'Paged' ] ), 'pg=2' ) && str_contains( afr_view( $vp, [ 'sub' => 'Paged' ] ), 'sub=Paged' ) );
 
+// A search with characters that mean something in a query string survives every link on the page.
+$vq  = afr_viewer_user();
+$arc = new Archive( $vq );
+$hard = 'c++ & 100% #x';
+for ( $i = 0; $i < 51; $i++ ) {
+	$arc->record_api( afr_item( sprintf( 'q%02d', $i ), [ 'title' => "About $hard $i" ] ), 'saved', $run, $i );
+}
+$hard_html = afr_view( $vq, [ 'q' => $hard ] );
+preg_match_all( '/<a [^>]*href="([^"]+)"/', substr( $hard_html, (int) strpos( $hard_html, '<div class="afr">' ) ), $hrefs );
+$bad_links = [];
+$with_q    = 0;
+foreach ( $hrefs[1] as $href ) {
+	parse_str( (string) wp_parse_url( html_entity_decode( $href ), PHP_URL_QUERY ), $args );
+	if ( isset( $args['q'] ) ) {
+		++$with_q;
+		if ( $hard !== $args['q'] ) {
+			$bad_links[] = $href;
+		}
+	}
+}
+check( 'pager, facet and view links reproduce a search with &, +, % and #', $with_q >= 6 && ! $bad_links, [ $with_q, $bad_links ] );
+
 // Search.
 $vs  = afr_viewer_user();
 $arc = new Archive( $vs );
@@ -151,6 +173,23 @@ check(
 $queue = new MediaQueue( $vg );
 $queue->done( (int) afr_media_row( $vg, 't3_g1' )->id, "$vg/t3_g1/1.jpg" );
 check( 'a downloaded image is served through the plugin', [ ArchiveForReddit\ImageServer::url( $vg, "$vg/t3_g1/1.jpg" ) ] === afr_viewer_page( $vg, [ 'view' => 'gallery' ] )->items[0]->images );
+// A media address that isn't http(s) is never rendered or handed to the script.
+$arc->record_api( afr_item( 'g4', [ 'title' => 'Sneaky' ] ), 'saved', $run, 3 );
+( new MediaQueue( $vg ) )->add( 't3_g4', [ 'javascript://i.redd.it/%0Aalert(1)//x.jpg', 'data:text/html,hi', 'https://i.redd.it/ok.jpg' ] );
+$sneaky      = [ afr_view( $vg ), afr_view( $vg, [ 'view' => 'gallery' ] ) ];
+$sneaky_item = array_values( array_filter( afr_viewer_page( $vg )->items, fn( $i ) => 't3_g4' === $i->fullname ) )[0];
+check(
+	'a media URL that is not http(s) is dropped everywhere',
+	[ 'https://i.redd.it/ok.jpg' ] === $sneaky_item->images && ! preg_match( '/javascript|data:text/i', $sneaky[0] . $sneaky[1] ) && str_contains( $sneaky[0], 'ok.jpg' ),
+	$sneaky_item->images
+);
+// An image that failed to download still shows its original address.
+$failed_id = (int) afr_media_row( $vg, 't3_g3', 2 )->id;
+$queue->failed_attempt( $failed_id );
+$queue->failed_attempt( $failed_id );
+$queue->failed_attempt( $failed_id );
+$g3 = array_values( array_filter( afr_viewer_page( $vg, [ 'view' => 'gallery' ] )->items, fn( $i ) => 't3_g3' === $i->fullname ) )[0];
+check( 'an image whose download failed shows its original URL', 'failed' === afr_media_row( $vg, 't3_g3', 2 )->status && [ 'https://i.redd.it/b.jpg', 'https://i.redd.it/c.jpg' ] === $g3->images, $g3->images );
 $gallery_html = afr_view( $vg, [ 'view' => 'gallery' ] );
 check( 'gallery page shows a tile per item with images and none for text-only items', str_contains( $gallery_html, 'With picture' ) && str_contains( $gallery_html, 'Two pictures' ) && ! str_contains( $gallery_html, 'Text only' ) );
 

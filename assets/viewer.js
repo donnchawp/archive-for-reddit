@@ -72,6 +72,22 @@
 		return node;
 	}
 
+	// Image addresses come from Reddit's data: only http(s) ones (or the site's own) may reach src or href.
+	function isSafeUrl( value ) {
+		if ( typeof value !== 'string' ) {
+			return false;
+		}
+		if ( /^https?:\/\//i.test( value ) ) {
+			return true;
+		}
+		try {
+			var url = new URL( value, window.location.href );
+			return url.origin === window.location.origin && /^https?:$/.test( url.protocol );
+		} catch ( e ) {
+			return false;
+		}
+	}
+
 	function label( name, fallback ) {
 		return dialog.getAttribute( 'data-' + name ) || fallback;
 	}
@@ -141,7 +157,8 @@
 		} catch ( e ) {
 			return;
 		}
-		if ( ! template || ! images || ! images.length ) {
+		images = Array.isArray( images ) ? images.filter( isSafeUrl ) : [];
+		if ( ! template || ! images.length ) {
 			return;
 		}
 		opener = document.activeElement;

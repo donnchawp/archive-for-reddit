@@ -90,6 +90,8 @@ class Query {
 			),
 			'no_found_rows'       => false,
 			'ignore_sticky_posts' => true,
+			// Read back by the filter below, so it touches no other query.
+			'afr_search'          => $state->q,
 		);
 		foreach ( self::FACETS as $key => $taxonomy ) {
 			if ( 'all' === $state->$key ) {
@@ -117,15 +119,17 @@ class Query {
 		}
 
 		// WP_Query's own "s" splits words and drops "-terms"; the facet counts match the plain phrase.
-		$search = fn( string $where ): string => $where . ' AND ' . self::search_sql( $state->q, $GLOBALS['wpdb']->posts );
+		$search = fn( string $where, \WP_Query $query ): string => $query->get( 'afr_search' ) === $state->q && '' !== $state->q
+			? $where . ' AND ' . self::search_sql( $state->q, $GLOBALS['wpdb']->posts )
+			: $where;
 		if ( '' !== $state->q ) {
-			add_filter( 'posts_where', $search );
+			add_filter( 'posts_where', $search, 10, 2 );
 		}
 		try {
 			return new \WP_Query( $args );
 		} finally {
 			if ( '' !== $state->q ) {
-				remove_filter( 'posts_where', $search );
+				remove_filter( 'posts_where', $search, 10 );
 			}
 		}
 	}
@@ -247,6 +251,10 @@ class Query {
 		);
 		$by_item = array();
 		foreach ( $rows as $row ) {
+			// Addresses come from Reddit's JSON: only http(s) ones are ever put in a page.
+			if ( ! preg_match( '#^https?://#i', $row->url ) && ! ( 'done' === $row->status && $row->local_path ) ) {
+				continue;
+			}
 			$by_item[ $row->fullname ][] = 'done' === $row->status && $row->local_path ? ImageServer::url( $user_id, $row->local_path ) : $row->url;
 		}
 		return $by_item;

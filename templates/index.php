@@ -22,7 +22,8 @@ $state   = ViewState::from_query( wp_unslash( $_GET ) );
 $page    = Query::page( $user_id, $state );
 // A page number past the end shows the last page, so the pager and links work from the page shown.
 $state   = $state->with( array( 'pg' => $page->page ) );
-$link    = fn( array $change ): string => esc_url( add_query_arg( $state->with( $change )->to_query(), App::url() ) );
+// add_query_arg() leaves new values as they are, so encode them: a search for "c++ & x" must come back as typed.
+$link    = fn( array $change ): string => esc_url( add_query_arg( rawurlencode_deep( $state->with( $change )->to_query() ), App::url() ) );
 $gallery = 'gallery' === $state->view;
 $nothing = 0 === $page->total && ! $state->is_filtered() && 0 === Query::count( $user_id, ViewState::from_query( array() ) );
 
@@ -38,7 +39,7 @@ wp_app_enqueue_script( 'afr-viewer', plugins_url( 'assets/viewer.js', ARCHIVE_FO
 	<title><?php wp_app_the_title( __( 'Reddit archive', 'archive-for-reddit' ) ); ?></title>
 	<?php wp_app_head(); ?>
 </head>
-<body class="wp-app-body afr-body">
+<body class="wp-app-body afr-page">
 	<?php wp_app_body_open(); ?>
 	<div class="afr">
 		<div class="afr-layout">
@@ -83,7 +84,7 @@ wp_app_enqueue_script( 'afr-viewer', plugins_url( 'assets/viewer.js', ARCHIVE_FO
 				<?php elseif ( $nothing ) : ?>
 					<div class="afr-empty"><?php esc_html_e( 'Nothing archived yet.', 'archive-for-reddit' ); ?> <a href="<?php echo esc_url( Settings::url() ); ?>"><?php esc_html_e( 'Connect Reddit or import an export in Settings.', 'archive-for-reddit' ); ?></a></div>
 				<?php else : ?>
-					<div class="afr-empty"><?php esc_html_e( 'Nothing matches.', 'archive-for-reddit' ); ?> <a href="<?php echo esc_url( add_query_arg( array_intersect_key( $state->to_query(), array( 'view' => 1 ) ), App::url() ) ); ?>"><?php esc_html_e( 'Clear filters', 'archive-for-reddit' ); ?></a></div>
+					<div class="afr-empty"><?php esc_html_e( 'Nothing matches.', 'archive-for-reddit' ); ?> <a href="<?php echo esc_url( add_query_arg( rawurlencode_deep( array_intersect_key( $state->to_query(), array( 'view' => 1 ) ) ), App::url() ) ); ?>"><?php esc_html_e( 'Clear filters', 'archive-for-reddit' ); ?></a></div>
 				<?php endif; ?>
 
 				<?php
