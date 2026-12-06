@@ -75,13 +75,23 @@ $jpeg = afr_image( 'jpeg' );
 $l1 = afr_runner_user();
 ( new MediaQueue( $l1 ) )->add( 't3_lock', [ 'https://i.redd.it/lock.jpg' ] );
 $fake = fake_reddit( [ 'i.redd.it/lock.jpg' => [ 200, $jpeg, [ 'Content-Type' => 'image/jpeg' ] ] ] );
-afr_set_lock( $l1, time() + 100 );
+$expires = time() + 100;
+afr_set_lock( $l1, $expires );
 $result = Runner::run_user( $l1 );
+$retry  = afr_events( $l1 );
 check(
 	'a second runner for the same user returns at once while the lock is held',
-	0 === $result->done && 0 === count( $fake->requests ) && 1 === afr_pending_media( $l1 ) && (string) ( time() + 100 ) >= afr_lock_value( $l1 ),
+	0 === $result->done && 0 === count( $fake->requests ) && 1 === afr_pending_media( $l1 ) && (string) $expires === afr_lock_value( $l1 ),
 	[ $result, $fake->requests ]
 );
+check(
+	'a run that finds the lock held schedules a retry',
+	1 === count( $retry ) && abs( $retry[0]['ts'] - ( time() + 60 ) ) <= 5,
+	$retry
+);
+wp_clear_scheduled_hook( Runner::HOOK, [ $l1 ] );
+$held = Runner::run_user( $l1, 50, false );
+check( 'a run that finds the lock held schedules nothing when it was told not to follow up', [] === afr_events( $l1 ), afr_events( $l1 ) );
 global $wpdb;
 $wpdb->delete( $wpdb->options, [ 'option_name' => Runner::lock_key( $l1 ) ] );
 afr_set_lock( $l1, time() - 5 );
@@ -256,6 +266,14 @@ check( 'leaving a site clears the user\'s events and lock', [] === afr_events( $
 Plugin::deactivate();
 check( 'deactivation clears every user\'s events', [] === afr_events( $other ) && [] === afr_events( $s2 ) && false === wp_next_scheduled( Runner::HOOK, [ $s2 ] ) );
 
+$re = afr_runner_user();
+Runner::schedule( $re );
+Plugin::deactivate();
+$cleared = [] === afr_events( $re );
+Plugin::activate();
+$restored = array_values( array_filter( afr_events( $re ), fn( $e ) => 'afr_six_hours' === $e['schedule'] ) );
+check( 'reactivating the plugin restores each connected user\'s six-hourly run', $cleared && 1 === count( $restored ), afr_events( $re ) );
+
 // the CLI
 $cli = new ArchiveForReddit\Cli();
 function afr_cli( callable $fn ): array {
@@ -328,3 +346,33 @@ check(
 		&& str_contains( $printed, 'Reddit answered HTTP 500.' ) && ! str_contains( $printed, 'SECRET-REFRESH-TOKEN' ),
 	[ $error, $printed ]
 );
+
+// a run --budget=0 that gets nowhere stops instead of looping, and says a locked user was skipped
+$g_user = afr_runner_user();
+$fake   = fake_reddit( [ AFR_TOKEN => afr_token_route(), 'oauth.reddit.com/user/spez/upvoted' => [ 500, [] ] ] );
+[ $printed, $error ] = afr_cli( fn() => $cli->run( [], [ 'user' => (string) $g_user, 'budget' => '0' ] ) );
+check(
+	'cli run --budget=0 stops when a pass makes no progress',
+	null === $error && str_contains( $printed, 'more to do' ) && 1 === $fake->count( 'oauth.reddit.com/user/spez/upvoted' ),
+	[ $error, $printed ]
+);
+$fake->remove();
+afr_set_lock( $g_user, time() + 100 );
+[ $printed ] = afr_cli( fn() => $cli->run( [], [ 'user' => (string) $g_user ] ) );
+check( 'cli run says a user whose lock is held was skipped', str_contains( $printed, 'skipped (locked)' ) && ! str_contains( $printed, 'nothing left' ), $printed );
+Runner::forget_lock( $g_user );
+
+// a user deleted mid-run gets no follow-up
+$gone = afr_runner_user();
+afr_synced( $gone );
+afr_bare( $gone, 'gone' );
+$fake = fake_reddit( [
+	AFR_TOKEN                   => function () use ( $gone ) {
+		wp_delete_user( $gone );
+		return afr_token_route();
+	},
+	'oauth.reddit.com/api/info' => [ 429, [], [ 'Retry-After' => '300' ] ],
+] );
+$result = Runner::run_user( $gone, 50 );
+check( 'a user deleted during their run gets no follow-up event', ! $result->finished && [] === afr_events( $gone ), [ $result, afr_events( $gone ) ] );
+$fake->remove();

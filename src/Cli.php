@@ -10,6 +10,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * without WP-CLI: errors then throw a RuntimeException and output is echoed.
  */
 class Cli {
+	/** Longest single wait in a --budget=0 loop; a longer ask is waited out over several passes. */
+	const MAX_NAP = 300;
+
 	/**
 	 * Runs the jobs (import, sync, fill, images) for users who have the archive capability.
 	 *
@@ -36,7 +39,7 @@ class Cli {
 			}
 			$budget = (int) $assoc_args['budget'];
 		}
-		$ids = isset( $assoc_args['user'] ) ? array( self::resolve_user( (string) $assoc_args['user'] ) ) : self::users_with_work();
+		$ids = isset( $assoc_args['user'] ) ? array( self::resolve_user( (string) $assoc_args['user'] ) ) : Runner::users_with_work();
 		if ( ! $ids ) {
 			self::say( 'Nothing to run: no user with the capability has a connected account, a queued import or queued images.' );
 		}
@@ -87,7 +90,7 @@ class Cli {
 	 * @param array<string,string>  $assoc_args
 	 */
 	public function status( $args, $assoc_args ): void {
-		$ids = isset( $assoc_args['user'] ) ? array( self::resolve_user( (string) $assoc_args['user'] ) ) : self::candidates();
+		$ids = isset( $assoc_args['user'] ) ? array( self::resolve_user( (string) $assoc_args['user'] ) ) : Runner::candidates();
 		foreach ( $ids as $user_id ) {
 			$account = Account::get( $user_id );
 			$user    = get_userdata( $user_id );
@@ -119,15 +122,18 @@ class Cli {
 			$errors = array_merge( $errors, $result->errors );
 			if ( 0 === $budget && ! $result->finished ) {
 				if ( null !== $result->wait_seconds ) {
-					sleep( $result->wait_seconds );
-				} elseif ( $result->errors && 0 === $result->done ) {
-					break; // Failing the same way again won't help.
+					$nap = min( $result->wait_seconds, self::MAX_NAP );
+					self::say( "User $user_id: waiting {$nap}s." );
+					sleep( $nap );
+				} elseif ( 0 === $result->done ) {
+					break; // No progress and nothing to wait for: another pass would only repeat this one.
 				}
 			}
 		} while ( 0 === $budget && ! $result->finished );
 
-		$user = get_userdata( $user_id );
-		self::say( sprintf( 'User %d (%s): %d processed, %s.', $user_id, $user ? $user->user_login : '?', $done, $result->finished ? 'nothing left' : 'more to do' ) );
+		$locked = in_array( Runner::LOCKED, $errors, true );
+		$user   = get_userdata( $user_id );
+		self::say( sprintf( 'User %d (%s): %d processed, %s.', $user_id, $user ? $user->user_login : '?', $done, $locked ? 'skipped (locked)' : ( $result->finished ? 'nothing left' : 'more to do' ) ) );
 		foreach ( array_unique( $errors ) as $error ) {
 			self::say( '  ' . $error );
 		}
@@ -147,32 +153,6 @@ class Cli {
 			self::fail( "User {$user->user_login} does not have the " . Plugin::CAP . ' capability.' );
 		}
 		return (int) $user->ID;
-	}
-
-	/** @return list<int> Users with the capability and a connected account, a queued import or queued images. */
-	private static function users_with_work(): array {
-		return array_values(
-			array_filter(
-				self::candidates(),
-				static function ( int $user_id ): bool {
-					return 'connected' === Account::get( $user_id )->status
-						|| Jobs\Import::pending( $user_id )
-						|| ( new MediaQueue( $user_id ) )->pending( 1 );
-				}
-			)
-		);
-	}
-
-	/** @return list<int> Users with the capability who have an account, an archive or a queue. */
-	private static function candidates(): array {
-		global $wpdb;
-		$ids = $wpdb->get_col( 'SELECT DISTINCT user_id FROM ' . Storage::table( 'items' ) . ' UNION SELECT DISTINCT user_id FROM ' . Storage::table( 'media' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table names only.
-		foreach ( array( Account::META, Jobs\Import::PENDING_META ) as $key ) {
-			$ids = array_merge( $ids, get_users( array( 'meta_key' => $key, 'fields' => 'ID', 'number' => -1 ) ) ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-		}
-		$ids = array_unique( array_map( 'intval', $ids ) );
-		sort( $ids );
-		return array_values( array_filter( $ids, static fn( int $id ): bool => user_can( $id, Plugin::CAP ) ) );
 	}
 
 	private static function count( string $table, int $user_id, string $where ): int {

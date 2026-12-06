@@ -29,6 +29,10 @@ class Plugin {
 		}
 		Storage::install();
 		Uploads::protect();
+		// Deactivation cleared every user's runs: queue them again.
+		foreach ( Runner::users_with_work() as $user_id ) {
+			Runner::schedule( $user_id );
+		}
 	}
 
 	/** Stops every user's scheduled runs; they are queued again when a user connects or imports. */

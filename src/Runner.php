@@ -25,6 +25,8 @@ class Runner {
 	/** A lock outlives the budget by this much before another runner may take it over. */
 	const LOCK_SLACK  = 120;
 	const LOCK_PREFIX = 'afr_lock_';
+	/** The error a run reports when another run holds the user's lock. */
+	const LOCKED = 'Another run for this user is in progress.';
 
 	public static function register(): void {
 		add_filter(
@@ -69,7 +71,12 @@ class Runner {
 		// so two processes for one user would double the rate Reddit's image hosts see.
 		$lock = self::acquire( $user_id, $budget_seconds );
 		if ( null === $lock ) {
-			return new JobResult( 0, true, null, array( 'Another run for this user is in progress.' ) );
+			// Whoever holds the lock may have read its work before this run's reason (an upload, a connection)
+			// existed, and the event that brought us here is spent: come back.
+			if ( $follow_up ) {
+				wp_schedule_single_event( time() + self::FOLLOW_UP, self::HOOK, array( $user_id ) );
+			}
+			return new JobResult( 0, true, null, array( self::LOCKED ) );
 		}
 		try {
 			return self::run_locked( $user_id, $budget_seconds, $follow_up );
@@ -137,13 +144,39 @@ class Runner {
 
 		$take( ( new Media( $media, $user_id ) )->run( $deadline ) );
 
-		self::record( $user_id, $synced ? $now_gmt : null, array_values( array_unique( $errors ) ) );
+		$present = self::record( $user_id, $synced ? $now_gmt : null, array_values( array_unique( $errors ) ) );
 
 		$wait = $waits ? min( $waits ) : null;
-		if ( ! $finished && $follow_up ) {
+		if ( ! $finished && $follow_up && $present ) {
 			wp_schedule_single_event( time() + ( $wait ?? ( $failed ? self::ERROR_WAIT : self::FOLLOW_UP ) ), self::HOOK, array( $user_id ) );
 		}
 		return new JobResult( $done, $finished, $wait, array_values( array_unique( $errors ) ) );
+	}
+
+	/** @return list<int> Users with the capability and a connected account, a queued import or queued images. */
+	public static function users_with_work(): array {
+		return array_values(
+			array_filter(
+				self::candidates(),
+				static function ( int $user_id ): bool {
+					return 'connected' === Account::get( $user_id )->status
+						|| Import::pending( $user_id )
+						|| ( new MediaQueue( $user_id ) )->pending( 1 );
+				}
+			)
+		);
+	}
+
+	/** @return list<int> Users with the capability who have an account, an archive or a queue. */
+	public static function candidates(): array {
+		global $wpdb;
+		$ids = $wpdb->get_col( 'SELECT DISTINCT user_id FROM ' . Storage::table( 'items' ) . ' UNION SELECT DISTINCT user_id FROM ' . Storage::table( 'media' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table names only.
+		foreach ( array( Account::META, Import::PENDING_META ) as $key ) {
+			$ids = array_merge( $ids, get_users( array( 'meta_key' => $key, 'fields' => 'ID', 'number' => -1 ) ) ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+		}
+		$ids = array_unique( array_map( 'intval', $ids ) );
+		sort( $ids );
+		return array_values( array_filter( $ids, static fn( int $id ): bool => user_can( $id, Plugin::CAP ) ) );
 	}
 
 	/** Never synced, a listing walk that didn't finish, or the last sync six hours ago. */
@@ -161,9 +194,9 @@ class Runner {
 	}
 
 	/** Writes last_sync and last_error onto the stored account, which may have changed since the run began. */
-	private static function record( int $user_id, ?string $synced_gmt, array $errors ): void {
+	private static function record( int $user_id, ?string $synced_gmt, array $errors ): bool {
 		if ( ! get_userdata( $user_id ) ) {
-			return;
+			return false;
 		}
 		$account = Account::get( $user_id );
 		$before  = array( $account->last_sync, $account->last_error );
@@ -178,6 +211,7 @@ class Runner {
 		if ( $before !== array( $account->last_sync, $account->last_error ) ) {
 			$account->save();
 		}
+		return true;
 	}
 
 	private static function mark_needs_reconnect( int $user_id, string $why ): void {
