@@ -1,8 +1,8 @@
 <?php
 /**
  * Deleting the plugin keeps every archive unless a site turned on "remove all data on uninstall";
- * then that site's items, terms, tables, images and the capability go. Each site of a network
- * decides for itself.
+ * then that site's items, terms, tables, images, import queues and the capability go, and so does
+ * every user's Reddit login, which is per user across the network rather than per site.
  *
  * WordPress runs this without loading the plugin, so the post types are registered here for
  * the classes that delete them.

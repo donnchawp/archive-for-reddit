@@ -61,7 +61,7 @@ Only `saved_posts.csv`, `saved_comments.csv`, `post_votes.csv` and `comment_vote
 
 ### Expected pace
 
-Imports and fills are processed in runs of about 50 seconds. A large export (tens of thousands of rows) is typically imported within a few runs, and filling in the content then typically takes an hour or two. These are estimates: they depend on the export's size and your server's speed (tests measured about 50 ms per row of import). Fill requests 100 items at a time and pauses when Reddit asks it to wait. Reddit's API rate limit is per app, so it is shared with any other client using the same client ID. Images download at most one per second per user, and a 429 or 503 from an image host pauses the batch.
+Imports and fills are processed in runs of about 50 seconds, so how long they take depends on the export's size, your server's speed and how often the jobs run. Tests measured about 50 ms per row of import, so a run imports roughly 1,000 rows: an export of about 47,000 rows takes some 47 runs, around eight hours with the `*/10` cron line below, and longer on WP-Cron alone. Filling in that export's content then takes about 470 requests to Reddit, spread over further runs. Fill requests 100 items at a time and pauses when Reddit asks it to wait. Reddit's API rate limit is per app, so it is shared with any other client using the same client ID. Images download at most one per second per user, and a 429 or 503 from an image host pauses the batch.
 
 ## Run it from real cron
 
@@ -93,7 +93,7 @@ Run it as the web-server user (for example `www-data`), not root, so the files i
   The answer is cached for 12 hours (an hour when it could not check); "Check again" re-runs it. If an offload or CDN plugin rewrites your uploads URL, the test asks the CDN and reads "protected" even when the origin folder is exposed. In that case check the origin yourself.
 - **The Reddit refresh token is stored unencrypted** in WordPress user meta. Anyone with database access can read it, as with any token a plugin keeps. Revoke the app's access in your Reddit account's app settings, or Disconnect, if you stop trusting the site.
 - **Deleting a WordPress user deletes their archive** (items, bookkeeping, images and their Reddit login), whatever the "attribute content to" choice. Items are never handed to someone else.
-- **Multisite:** each site keeps its own archive. Removing a user from a site deletes their archive on that site; their login and their other sites are untouched. Removing a user from a site also clears their import queue and import progress, which are stored network-wide as plain user meta, so a queued import is lost on every site. The Reddit login is network-wide and ends only when the user is deleted. Uninstalling with "delete every archive" on clears Reddit logins and import state for all users network-wide, not just on that site. Super administrators are not specially handled: treat anyone with database or filesystem access as able to read archives.
+- **Multisite:** the archive and the import queue are per site. Removing a user from a site deletes their archive, import queue and import progress on that site only. The Reddit login is per user across the network and ends only when the user is deleted. Uninstalling with "delete every archive" on, on any site, removes everyone's Reddit logins across the network. Super administrators are not specially handled: treat anyone with database or filesystem access as able to read archives.
 
 ## Migrating from the Python prototype
 
@@ -130,7 +130,7 @@ The commands below are examples. They assume the image's environment-variable `w
 
 ## Deactivating and uninstalling
 
-Deactivating stops the scheduled runs and keeps everything. Deleting the plugin keeps every archive too, unless a site administrator ticked "Delete every archive, image and Reddit login when the plugin is uninstalled" under Tools > Reddit archive > Site settings (off by default). Then that site's items, tables, images, Reddit logins and the capability are removed. On multisite each site decides for itself.
+Deactivating stops the scheduled runs and keeps everything. Deleting the plugin keeps every archive too, unless a site administrator ticked "Delete every archive, image and Reddit login when the plugin is uninstalled" under Tools > Reddit archive > Site settings (off by default). Then that site's items, tables, images, import queues and the capability are removed, and so is every user's Reddit login: the login is per user across the network, not per site.
 
 ## Development
 

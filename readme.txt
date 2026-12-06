@@ -24,13 +24,13 @@ Each user who may use the plugin has their own archive. Nobody else sees it, adm
 
 **Reddit app or links only.** New Reddit API apps may not be available to everyone. If you still have an app of type "installed app" (for example one made for a third-party Reddit client), connect it for full content. Without one, the plugin still imports your export as links and shows each item's subreddit, title and source.
 
-**Pace.** Imports and fills run in batches of about 50 seconds. A large export (tens of thousands of rows) typically fills in over an hour or two; that is an estimate and depends on the export's size and your server's speed. Reddit's API rate limit is shared by everything using the same app.
+**Pace.** Imports and fills run in batches of about 50 seconds, so how long they take depends on the export's size, your server's speed and how often the jobs run. A run imports roughly 1,000 rows: an export of about 47,000 rows takes some 47 runs (around eight hours with a cron line every ten minutes), then about 470 requests to Reddit to fill in its content. Reddit's API rate limit is shared by everything using the same app.
 
 **Privacy.** Items are a private post type, checked against their owner on every read, and kept out of search, feeds and the REST API. Images are saved under `wp-content/uploads/archive-for-reddit/` and served only to their owner. Block direct access to that folder: Apache uses the `.htaccess` the plugin writes; on nginx add `location ^~ /wp-content/uploads/archive-for-reddit/ { deny all; }`. The settings page tells administrators whether the folder looks exposed, protected, or could not be checked. An uploads offload or CDN plugin makes that check read "protected" even when the origin folder is exposed.
 
 The Reddit refresh token is stored unencrypted in user meta.
 
-Deleting a user deletes their archive. On multisite each site keeps its own archive, and removing a user from a site deletes their archive on that site. It also clears their import queue and progress, which are network-wide.
+Deleting a user deletes their archive. On multisite the archive and the import queue are per site, and removing a user from a site deletes them on that site. The Reddit login is per user across the network; uninstalling with "delete every archive" on any site removes everyone's.
 
 == Installation ==
 
