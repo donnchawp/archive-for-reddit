@@ -38,13 +38,14 @@ class Lifecycle {
 		self::delete_dir( MediaQueue::root() . '/' . $user_id );
 	}
 
-	/** The user's Reddit login, cached access token and rate-limit mark. */
+	/** The user's Reddit login, login attempt, cached access token and rate-limit mark. */
 	public static function delete_user_login( int $user_id ): void {
 		if ( $user_id <= 0 ) {
 			return;
 		}
 		delete_user_meta( $user_id, Account::META );
 		delete_transient( Account::token_transient( $user_id ) );
+		delete_transient( Callback::transient( $user_id ) );
 		delete_transient( Account::ratelimit_transient( $user_id ) );
 	}
 

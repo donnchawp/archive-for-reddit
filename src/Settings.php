@@ -1,0 +1,182 @@
+<?php
+namespace ArchiveForReddit;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Tools > Reddit archive: each user's Reddit connection, and for administrators the site-wide
+ * settings. Forms post to admin-post.php; every handler checks its nonce and the capability.
+ */
+class Settings {
+	const PAGE = 'reddit-archive';
+
+	/** Notices the page can be redirected back with, and their text. */
+	private static function notices(): array {
+		return array(
+			'saved'        => __( 'Settings saved.', 'archive-for-reddit' ),
+			'connected'    => __( 'Connected to Reddit.', 'archive-for-reddit' ),
+			'disconnected' => __( 'Disconnected from Reddit. Your archive is kept.', 'archive-for-reddit' ),
+			'site_saved'   => __( 'Site settings saved.', 'archive-for-reddit' ),
+		);
+	}
+
+	public static function register(): void {
+		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
+		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
+		foreach ( array( 'connect', 'paste', 'disconnect', 'options', 'site' ) as $action ) {
+			add_action( 'admin_post_afr_' . $action, array( self::class, 'handle_' . $action ) );
+		}
+	}
+
+	public static function url( string $notice = '' ): string {
+		$url = admin_url( 'tools.php?page=' . self::PAGE );
+		return '' === $notice ? $url : add_query_arg( 'afr_notice', $notice, $url );
+	}
+
+	public static function add_menu(): void {
+		add_management_page( __( 'Reddit archive', 'archive-for-reddit' ), __( 'Reddit archive', 'archive-for-reddit' ), Plugin::CAP, self::PAGE, array( self::class, 'render' ) );
+	}
+
+	public static function enqueue( string $hook ): void {
+		if ( 'tools_page_' . self::PAGE === $hook ) {
+			wp_enqueue_style( 'afr-admin', plugins_url( 'assets/admin.css', ARCHIVE_FOR_REDDIT_FILE ), array(), ARCHIVE_FOR_REDDIT_VERSION );
+		}
+	}
+
+	public static function render(): void {
+		if ( ! current_user_can( Plugin::CAP ) ) {
+			wp_die( esc_html__( 'You are not allowed to use the Reddit archive.', 'archive-for-reddit' ), '', array( 'response' => 403 ) );
+		}
+		$user_id = get_current_user_id();
+		$notices = self::notices();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only picks one of a fixed set of messages.
+		$notice  = isset( $_GET['afr_notice'] ) ? sanitize_key( wp_unslash( $_GET['afr_notice'] ) ) : '';
+		$vars    = array(
+			'account'        => Account::get( $user_id ),
+			'pending'        => Callback::pending( $user_id ),
+			'callback_url'   => App::url( 'callback' ),
+			'notice'         => $notices[ $notice ] ?? '',
+			'is_site_admin'  => current_user_can( 'manage_options' ),
+			'granted_roles'  => self::granted_roles(),
+			'remove_on_uninstall' => (bool) get_option( Plugin::OPTION_REMOVE_ON_UNINSTALL ),
+		);
+		self::view( 'settings', $vars );
+	}
+
+	/** Includes templates/admin/$name.php with $vars as local variables. */
+	public static function view( string $name, array $vars ): void {
+		extract( $vars, EXTR_SKIP ); // phpcs:ignore WordPress.PHP.DontExtract.extract_extract -- a template's own variables.
+		include ARCHIVE_FOR_REDDIT_DIR . 'templates/admin/' . $name . '.php';
+	}
+
+	/** Role slug => [ name, has the capability ]. */
+	public static function granted_roles(): array {
+		$roles = array();
+		foreach ( wp_roles()->role_objects as $slug => $role ) {
+			$roles[ $slug ] = array(
+				'name'    => translate_user_role( wp_roles()->role_names[ $slug ] ?? $slug ),
+				'granted' => $role->has_cap( Plugin::CAP ),
+			);
+		}
+		return $roles;
+	}
+
+	/* Logic, free of redirects so it can be run directly. */
+
+	/** Forgets the Reddit login. The archive stays. */
+	public static function disconnect( int $user_id ): void {
+		$account                = Account::get( $user_id );
+		$account->refresh_token = '';
+		$account->username      = '';
+		$account->status        = 'disconnected';
+		$account->last_error    = '';
+		$account->save();
+		delete_transient( Account::token_transient( $user_id ) );
+		delete_transient( Callback::transient( $user_id ) );
+	}
+
+	/**
+	 * Grants the capability to exactly these roles (administrators always keep it) and sets
+	 * whether uninstalling deletes every archive.
+	 *
+	 * @param string[] $role_slugs
+	 */
+	public static function save_site( array $role_slugs, bool $remove_on_uninstall ): void {
+		foreach ( wp_roles()->role_objects as $slug => $role ) {
+			$grant = 'administrator' === $slug || in_array( $slug, $role_slugs, true );
+			if ( $grant && ! $role->has_cap( Plugin::CAP ) ) {
+				$role->add_cap( Plugin::CAP );
+			} elseif ( ! $grant && $role->has_cap( Plugin::CAP ) ) {
+				$role->remove_cap( Plugin::CAP );
+			}
+		}
+		update_option( Plugin::OPTION_REMOVE_ON_UNINSTALL, $remove_on_uninstall ? 1 : 0, false );
+	}
+
+	/* admin-post handlers. */
+
+	/** Dies unless the request has a valid nonce for $action and the user holds $cap. */
+	private static function guard( string $action, string $cap = Plugin::CAP ): void {
+		if ( ! current_user_can( $cap ) ) {
+			wp_die( esc_html__( 'You are not allowed to do that.', 'archive-for-reddit' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( $action );
+	}
+
+	private static function post( string $key ): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- guard() ran first.
+		return isset( $_POST[ $key ] ) && is_string( $_POST[ $key ] ) ? trim( wp_unslash( $_POST[ $key ] ) ) : '';
+	}
+
+	private static function back( string $notice = '' ): void {
+		wp_safe_redirect( self::url( $notice ) );
+		exit;
+	}
+
+	public static function handle_connect(): void {
+		self::guard( 'afr_connect' );
+		$client_id    = self::post( 'client_id' );
+		$redirect_uri = self::post( 'redirect_uri' );
+		$user_id      = get_current_user_id();
+		// Reddit client IDs are short URL-safe strings; redirect URIs may use an app scheme (redditisfun://auth).
+		if ( ! preg_match( '/^[A-Za-z0-9_-]{6,64}$/', $client_id ) || ! preg_match( '#^[a-z][a-z0-9+.-]*://[^\s<>"\']+$#i', $redirect_uri ) ) {
+			$account             = Account::get( $user_id );
+			$account->last_error = __( 'Enter the client ID of your Reddit app and the redirect URI registered for it.', 'archive-for-reddit' );
+			$account->save();
+			self::back();
+		}
+		// Reddit's own page, off this site: wp_safe_redirect would drop it.
+		wp_redirect( Callback::start( $user_id, $client_id, $redirect_uri ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
+		exit;
+	}
+
+	public static function handle_paste(): void {
+		self::guard( 'afr_paste' );
+		$error = Callback::complete( get_current_user_id(), self::post( 'pasted_url' ) );
+		self::back( '' === $error ? 'connected' : '' );
+	}
+
+	public static function handle_disconnect(): void {
+		self::guard( 'afr_disconnect' );
+		self::disconnect( get_current_user_id() );
+		self::back( 'disconnected' );
+	}
+
+	public static function handle_options(): void {
+		self::guard( 'afr_options' );
+		$account                         = Account::get( get_current_user_id() );
+		$account->imported_upvote_images = '' !== self::post( 'imported_upvote_images' );
+		$account->save();
+		self::back( 'saved' );
+	}
+
+	public static function handle_site(): void {
+		self::guard( 'afr_site', 'manage_options' );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- guard() ran first.
+		$roles = isset( $_POST['roles'] ) && is_array( $_POST['roles'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['roles'] ) ) : array();
+		self::save_site( $roles, '' !== self::post( 'remove_on_uninstall' ) );
+		self::back( 'site_saved' );
+	}
+}

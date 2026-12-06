@@ -15,6 +15,7 @@ class Plugin {
 	public static function register_hooks(): void {
 		Privacy::register();
 		Lifecycle::register();
+		Settings::register();
 	}
 
 	public static function activate(): void {

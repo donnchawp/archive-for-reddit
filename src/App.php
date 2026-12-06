@@ -49,9 +49,12 @@ class App extends BaseApp {
 
 	protected function setup_routes(): void {
 		$this->app->route( '', 'index.php', [], Plugin::CAP );
+		// Reddit sends the browser here after a login; see Callback.
+		$this->app->route( 'callback', 'callback.php', [], Plugin::CAP );
 	}
 
 	protected function setup_menu(): void {
 		$this->app->add_menu_item( 'archive', __( 'Archive', 'archive-for-reddit' ), self::url() );
+		$this->app->add_menu_item( 'settings', __( 'Settings', 'archive-for-reddit' ), Settings::url() );
 	}
 }
