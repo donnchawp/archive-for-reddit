@@ -2,7 +2,7 @@
 /**
  * Privacy and lifecycle checks: only an item's author ever sees it, administrators included; deleting
  * a user deletes their archive; uninstall keeps archives unless told otherwise.
- * Required from smoke.php after archive.php (afr_user(), afr_item(), afr_post()). Runs last: the
+ * Required from smoke.php after 01-archive.php (afr_user(), afr_item(), afr_post()). Runs last: the
  * uninstall check drops the tables.
  */
 

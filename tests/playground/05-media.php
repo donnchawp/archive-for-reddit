@@ -1,7 +1,7 @@
 <?php
 /**
  * Image download job checks against fake_reddit(): where files land, what counts as a failed attempt,
- * rate limits and the one-download-a-second pace. Required from smoke.php after fill.php (uses afr_user()).
+ * rate limits and the one-download-a-second pace. Required from smoke.php after 04-fill.php (uses afr_user()).
  * Runs with no current user.
  */
 

@@ -1,7 +1,7 @@
 <?php
 /**
  * Viewer checks: what a user sees on the archive page, how it pages, filters and escapes.
- * Required from smoke.php after archive.php (afr_user(), afr_item()) and before privacy.php.
+ * Required from smoke.php after 01-archive.php (afr_user(), afr_item()) and before 12-privacy.php.
  */
 
 use ArchiveForReddit\{Archive, MediaQueue, Plugin, PostTypes, Query, ViewState};

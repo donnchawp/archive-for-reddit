@@ -6,21 +6,18 @@ require __DIR__ . '/lib.php';
 
 use ArchiveForReddit\{App, Plugin};
 
+// The scripts run in filename order: the number in front of each name is its place (a later one may use an earlier
+// one's helpers, and 12-privacy.php's uninstall check drops the tables, so it runs last).
 // Every script must run to its end: one that stops early (exit, a fatal error) leaves its marker out and lib.php reports it.
-$afr_scripts = [ 'archive', 'client', 'sync', 'fill', 'media', 'settings', 'import', 'runner', 'viewer', 'serve', 'migrate', 'privacy' ];
+$afr_scripts = array_map( static fn( $f ) => basename( $f, '.php' ), glob( __DIR__ . '/[0-9]*.php' ) ?: [] );
+sort( $afr_scripts );
 
 try {
 	// Which PHP the run used: make smoke-min must really be on the oldest supported one.
 	$out[] = 'info PHP ' . PHP_VERSION;
 	check( 'plugin active and App loads', class_exists( App::class ) );
 	check( 'administrators get use_reddit_archive on activation', (bool) get_role( 'administrator' )->has_cap( Plugin::CAP ) );
-	// A script that is in the folder but not in the list would be silently skipped.
-	$afr_files = array_map( static fn( $f ) => basename( $f, '.php' ), glob( __DIR__ . '/*.php' ) );
-	$afr_files = array_values( array_diff( $afr_files, [ 'lib', 'smoke' ] ) );
-	$afr_listed = $afr_scripts;
-	sort( $afr_files );
-	sort( $afr_listed );
-	check( 'every tests/playground script is listed in $afr_scripts and none is missing', $afr_files === $afr_listed, [ 'unlisted' => array_values( array_diff( $afr_files, $afr_listed ) ), 'missing' => array_values( array_diff( $afr_listed, $afr_files ) ) ] );
+	check( 'the numbered smoke scripts are found', [] !== $afr_scripts );
 	foreach ( $afr_scripts as $afr_script ) {
 		require __DIR__ . "/$afr_script.php";
 		$out[] = "done $afr_script";

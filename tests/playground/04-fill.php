@@ -1,7 +1,7 @@
 <?php
 /**
  * Fill job checks against fake_reddit(): batching, matching /api/info answers by fullname, attempt limits,
- * image queueing rules and the upvote-image backlog. Required from smoke.php after sync.php. Runs with no current user.
+ * image queueing rules and the upvote-image backlog. Required from smoke.php after 03-sync.php. Runs with no current user.
  */
 
 use ArchiveForReddit\{Archive, MediaQueue, Storage};

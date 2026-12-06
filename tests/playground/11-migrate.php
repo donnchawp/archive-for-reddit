@@ -2,7 +2,7 @@
 /**
  * Migration from the Python prototype: dates, sources, order, archived text, image files and re-runs, against a
  * fixture in the prototype's layout (tests/fixtures/prototype, from build.php) and small databases made here.
- * Required from smoke.php after viewer.php and before privacy.php, which drops the tables (afr_user(), afr_fullnames(), afr_viewer_page()).
+ * Required from smoke.php after 09-viewer.php and before 12-privacy.php, which drops the tables (afr_user(), afr_fullnames(), afr_viewer_page()).
  */
 
 use ArchiveForReddit\{Archive, Cli, ImageServer, Migrate, Plugin, Runner, Storage};

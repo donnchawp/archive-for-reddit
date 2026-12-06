@@ -1,7 +1,7 @@
 <?php
 /**
  * Sync job checks against fake_reddit(): walks, the 25-known stop, resume after an interruption and
- * ordering across pages. Required from smoke.php after client.php (afr_account(), AFR_TOKEN, afr_user()).
+ * ordering across pages. Required from smoke.php after 02-client.php (afr_account(), AFR_TOKEN, afr_user()).
  * Runs with no current user, as cron does.
  */
 

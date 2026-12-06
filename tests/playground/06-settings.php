@@ -1,7 +1,7 @@
 <?php
 /**
  * Settings screen and connect flow: the callback and pasted-URL routes, the one-use OAuth state,
- * disconnecting, and who may open the page. Required from smoke.php after client.php (uses
+ * disconnecting, and who may open the page. Required from smoke.php after 02-client.php (uses
  * afr_user(), afr_token_route(), afr_account(), afr_throws(), AFR_TOKEN).
  */
 

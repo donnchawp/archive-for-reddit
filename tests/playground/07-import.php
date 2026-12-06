@@ -1,7 +1,7 @@
 <?php
 /**
  * Export import checks: bare links from the fixture export, re-import, resuming in batches, the stored
- * zip hand-off and the protected uploads folder. Required from smoke.php after settings.php; before privacy.php, whose uninstall check drops the tables
+ * zip hand-off and the protected uploads folder. Required from smoke.php after 06-settings.php; before 12-privacy.php, whose uninstall check drops the tables
  * (uses afr_user(), afr_throws(), afr_row(), afr_post(), afr_count()).
  */
 

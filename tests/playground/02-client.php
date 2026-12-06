@@ -1,7 +1,7 @@
 <?php
 /**
  * Reddit client checks against fake_reddit(): token exchange, access-token reuse, revoked tokens,
- * rate limits and server errors. Required from smoke.php after lib.php; uses afr_user() from archive.php.
+ * rate limits and server errors. Required from smoke.php after lib.php; uses afr_user() from 01-archive.php.
  */
 
 use ArchiveForReddit\Account;

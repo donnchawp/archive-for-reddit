@@ -2,7 +2,7 @@
 /**
  * Runner, schedule and WP-CLI checks against fake_reddit(): the per-user lock, who may run, follow-up
  * events, a revoked login still downloading images, when a sync is due, cleanup of cron events and locks,
- * and the CLI commands (called directly). Required from smoke.php after import.php, before privacy.php
+ * and the CLI commands (called directly). Required from smoke.php after 07-import.php, before 12-privacy.php
  * (uninstall there drops the tables and the capability). Runs with no current user, as cron does.
  */
 

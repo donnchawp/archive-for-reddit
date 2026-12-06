@@ -1,7 +1,7 @@
 <?php
 /**
  * Private files: who gets an image, the CSV download and the uploads-exposure check. Required from smoke.php
- * after viewer.php (uses afr_user(), afr_item(), afr_viewer_user()).
+ * after 09-viewer.php (uses afr_user(), afr_item(), afr_viewer_user(), and afr_image() from 05-media.php).
  */
 
 use ArchiveForReddit\{App, Archive, CsvExport, ImageServer, MediaQueue, Settings, Plugin, Uploads};
