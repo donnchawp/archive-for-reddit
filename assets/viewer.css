@@ -52,7 +52,7 @@
 .afr .afr-title a:hover { text-decoration: underline; }
 .afr-comment-on { font-size: 13px; color: var(--muted); margin: 6px 0 2px; }
 .afr-muted { font-size: 13px; color: var(--muted); font-style: italic; margin-top: 4px; }
-.afr-page { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; }
+.afr-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; }
 .afr-body.afr-tomb { font-style: italic; color: var(--muted); }
 /* Clamped only once the script that offers "Show more" is running; without it the text shows in full. */
 .afr.afr-js .afr-body.afr-clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
