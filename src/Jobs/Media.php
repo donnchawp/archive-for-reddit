@@ -55,14 +55,9 @@ class Media {
 				return new JobResult( $done, ! $this->queue->pending( 1 ) );
 			}
 
-			$slot = ( self::$last_download[ $this->user_id ] ?? 0.0 ) + 1.0;
-			if ( $slot >= $deadline ) {
+			if ( $this->next_slot() >= $deadline ) {
 				return new JobResult( $done, false );
 			}
-			if ( $slot > microtime( true ) ) {
-				usleep( (int) ( ( $slot - microtime( true ) ) * 1000000 ) );
-			}
-			self::$last_download[ $this->user_id ] = microtime( true );
 
 			$tried[ (int) $next->id ] = true;
 			$outcome                  = $this->download( $next );
@@ -73,6 +68,11 @@ class Media {
 				++$done;
 			}
 		}
+	}
+
+	/** When this user's next download may start: a second after their last one began. */
+	private function next_slot(): float {
+		return ( self::$last_download[ $this->user_id ] ?? 0.0 ) + 1.0;
 	}
 
 	/** @return bool|int True when saved, false for a failed attempt, or seconds to wait when the host asked. */
@@ -93,7 +93,14 @@ class Media {
 			return false;
 		}
 
-		$response = wp_safe_remote_get(
+		// The wait and the stamp sit right before the request: the folder and temp-file work above takes time
+		// of its own, and stamping before it would let two requests come less than a second apart.
+		$slot = $this->next_slot();
+		if ( $slot > microtime( true ) ) {
+			usleep( (int) ( ( $slot - microtime( true ) ) * 1000000 ) );
+		}
+		self::$last_download[ $this->user_id ] = microtime( true );
+		$response                              = wp_safe_remote_get(
 			$row->url,
 			array(
 				'timeout'             => self::TIMEOUT,
