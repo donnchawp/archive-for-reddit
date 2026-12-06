@@ -1,7 +1,7 @@
 <?php
 namespace ArchiveForReddit\Jobs;
 
-use ArchiveForReddit\{Archive, Storage, Uploads};
+use ArchiveForReddit\{Archive, PostTypes, Storage, Uploads};
 use ArchiveForReddit\Export\ExportReader;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -33,6 +33,10 @@ class Import {
 
 	/** @param float $deadline Same clock as above: no further batch starts after it. */
 	public function run( string $zip_path, float $deadline ): JobResult {
+		return PostTypes::deferring_term_counts( fn() => $this->import( $zip_path, $deadline ) );
+	}
+
+	private function import( string $zip_path, float $deadline ): JobResult {
 		// Only copies kept by queue() are ours to read and delete, never a file the user pointed us at.
 		if ( ! self::is_stored( $this->user_id, $zip_path ) ) {
 			$this->forget( $zip_path );

@@ -160,7 +160,7 @@ check( 'listing_complete defaults false and round-trips per source', ! $a5->list
 $a5->mark_exported( new ExportRef( 't3_up1', 'post', 'upvoted', 'https://www.reddit.com/r/x/comments/up1/u/' ), '2026-03-05 10:00:00' );
 check(
 	'imported upvotes queue images only when the setting is on; saved and api items always do',
-	! $a5->queues_images( 't3_up1', false ) && $a5->queues_images( 't3_up1', true ) && $a5->queues_images( 't3_ddd', false ) && $a5->queues_images( 't3_lll', false )
+	! Archive::queues_images( afr_row( $u5, 't3_up1' ), false ) && Archive::queues_images( afr_row( $u5, 't3_up1' ), true ) && Archive::queues_images( afr_row( $u5, 't3_ddd' ), false ) && Archive::queues_images( afr_row( $u5, 't3_lll' ), false )
 );
 
 // Media queue.

@@ -74,8 +74,8 @@ class Fill {
 					continue;
 				}
 				$item = Item::from_child( $found[ $id ] );
-				$this->archive->fill( $item );
-				if ( $this->archive->queues_images( $id, $this->imported_upvote_images ) ) {
+				$row = $this->archive->fill( $item );
+				if ( Archive::queues_images( $row, $this->imported_upvote_images ) ) {
 					$this->media->add_from( $id, $item->raw );
 				}
 				++$done;

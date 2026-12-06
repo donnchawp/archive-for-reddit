@@ -51,7 +51,7 @@ class Migrate {
 			throw new \RuntimeException( 'Another run for this user is in progress. Try again when it has finished.' );
 		}
 		try {
-			return ( new self( $user_id, $data_dir ) )->migrate( $db, $progress );
+			return PostTypes::deferring_term_counts( fn() => ( new self( $user_id, $data_dir ) )->migrate( $db, $total, $progress ) );
 		} catch ( \PDOException $e ) {
 			throw new \RuntimeException( 'Cannot read ' . $db_file . ': ' . $e->getMessage(), 0, $e );
 		} finally {
@@ -86,23 +86,25 @@ class Migrate {
 		}
 	}
 
-	private function migrate( \PDO $db, ?callable $progress ): array {
-		$media = array();
-		foreach ( $db->query( 'SELECT fullname, url, local_path, status FROM media ORDER BY fullname, n' ) as $row ) {
-			$media[ $row['fullname'] ][] = $row;
-		}
+	/** @param int $total How many items the prototype holds. */
+	private function migrate( \PDO $db, int $total, ?callable $progress ): array {
+		// One item and its images at a time: a big archive's raw JSON needn't all be in memory at once.
+		$media = $db->prepare( 'SELECT fullname, url, local_path, status FROM media WHERE fullname = ? ORDER BY n' );
 		// The prototype's own order (its CSV and viewer): the later of the two first-seen dates, then post date.
 		$items = $db->query(
 			"SELECT fullname, upvoted_first_seen, saved_first_seen, raw_json FROM items
-			ORDER BY MAX(COALESCE(upvoted_first_seen, ''), COALESCE(saved_first_seen, '')) DESC, created_utc DESC, rowid"
-		)->fetchAll( \PDO::FETCH_ASSOC );
+			ORDER BY MAX(COALESCE(upvoted_first_seen, ''), COALESCE(saved_first_seen, '')) DESC, created_utc DESC, rowid",
+			\PDO::FETCH_ASSOC
+		);
 
-		$total     = count( $items );
+		$done      = 0;
 		$last_sort = PHP_INT_MAX;
-		foreach ( $items as $i => $row ) {
-			$last_sort = $this->item( $row, $media[ $row['fullname'] ] ?? array(), $last_sort );
-			if ( $progress && 0 === ( $i + 1 ) % self::PROGRESS_EVERY ) {
-				$progress( $i + 1, $total );
+		foreach ( $items as $row ) {
+			$media->execute( array( $row['fullname'] ) );
+			$last_sort = $this->item( $row, $media->fetchAll( \PDO::FETCH_ASSOC ), $last_sort );
+			++$done;
+			if ( $progress && 0 === $done % self::PROGRESS_EVERY ) {
+				$progress( $done, $total );
 			}
 		}
 		if ( $progress && $total % self::PROGRESS_EVERY ) {

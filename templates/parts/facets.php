@@ -5,6 +5,7 @@
  * @var ArchiveForReddit\ViewState $state
  * @var int                        $user_id
  * @var callable                   $link
+ * @var object                     $page    See Query::page().
  */
 use ArchiveForReddit\Query;
 
@@ -17,7 +18,9 @@ $afr_groups = array(
 	'sub'    => __( 'Subreddit', 'archive-for-reddit' ),
 );
 foreach ( $afr_groups as $afr_key => $afr_label ) :
-	$afr_rows = array_merge( array( array( 'all', Query::count( $user_id, $state, $afr_key ) ) ), Query::facets( $user_id, $state, $afr_key ) );
+	// With this filter off, "All" counts the same items as the page: no need to count them again.
+	$afr_all  = 'all' === $state->$afr_key ? $page->total : Query::count( $user_id, $state, $afr_key );
+	$afr_rows = array_merge( array( array( 'all', $afr_all ) ), Query::facets( $user_id, $state, $afr_key ) );
 	?>
 	<div class="afr-group afr-group-<?php echo esc_attr( $afr_key ); ?>">
 		<h2 id="afr-h-<?php echo esc_attr( $afr_key ); ?>"><?php echo esc_html( $afr_label ); ?></h2>

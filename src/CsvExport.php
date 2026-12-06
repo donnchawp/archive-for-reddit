@@ -84,7 +84,7 @@ class CsvExport {
 		$after = 0;
 		$count = 0;
 		while ( true ) {
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $items WHERE user_id = %d AND id > %d ORDER BY id LIMIT %d", $user_id, $after, self::BATCH ) );
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, fullname, post_id, upvoted_first_seen, saved_first_seen, upvoted_exported, saved_exported FROM $items WHERE user_id = %d AND id > %d ORDER BY id LIMIT %d", $user_id, $after, self::BATCH ) );
 			if ( ! $rows ) {
 				break;
 			}

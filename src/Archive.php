@@ -24,8 +24,13 @@ class Archive {
 	 */
 	const BACKLOG_CURSOR_META = '_afr_backlog_cursor';
 
+	/** What row() reads: every column but raw_json, which is big and only rebuilding a lost post needs. */
+	const ROW_COLUMNS = 'id, user_id, fullname, post_id, upvoted_first_seen, saved_first_seen, upvoted_sort, saved_sort, upvoted_exported, saved_exported, filled, fill_attempts';
+
 	private int $user_id;
 	private \wpdb $db;
+	/** @var array<string,array<string,int>> taxonomy => term name => id, for terms this archive found or made. */
+	private array $term_ids = array();
 
 	public function __construct( int $user_id ) {
 		global $wpdb;
@@ -40,6 +45,15 @@ class Archive {
 	 *                                   passes its first run's start so later pages still sort below earlier ones.
 	 */
 	public function record_api( Item $item, string $source, string $seen_gmt, int $position, ?string $sort_base_gmt = null ): bool {
+		return null === $this->record( $item, $source, $seen_gmt, $position, $sort_base_gmt );
+	}
+
+	/**
+	 * What record_api does.
+	 *
+	 * @return ?object Null when the item was recorded as new for the source; its row, untouched, when it was already listed.
+	 */
+	private function record( Item $item, string $source, string $seen_gmt, int $position, ?string $sort_base_gmt ): ?object {
 		self::check_source( $source );
 		$sort = SortDate::api_sort( $sort_base_gmt ?? $seen_gmt, $position );
 		$row  = $this->row( $item->fullname );
@@ -55,11 +69,11 @@ class Archive {
 				)
 			);
 			$this->write( $row, $item );
-			return true;
+			return null;
 		}
 
 		if ( null !== $row->{"{$source}_first_seen"} ) {
-			return false;
+			return $row;
 		}
 
 		// A tombstone never overwrites archived content; it only fills a bare link.
@@ -74,7 +88,7 @@ class Archive {
 		}
 		$row = $this->update_row( $row, $changes );
 		$this->write( $row, $use_content ? $item : null );
-		return true;
+		return null;
 	}
 
 	/**
@@ -85,10 +99,10 @@ class Archive {
 	 * @return string RECORDED_NEW, RECORDED_MOVED (a date became earlier) or RECORDED_SAME.
 	 */
 	public function record_earlier( Item $item, string $source, string $seen_gmt, int $position, string $sort_base_gmt ): string {
-		if ( $this->record_api( $item, $source, $seen_gmt, $position, $sort_base_gmt ) ) {
+		$row = $this->record( $item, $source, $seen_gmt, $position, $sort_base_gmt );
+		if ( null === $row ) {
 			return self::RECORDED_NEW;
 		}
-		$row     = $this->row( $item->fullname );
 		$sort    = SortDate::api_sort( $sort_base_gmt, $position );
 		$changes = array();
 		if ( $seen_gmt < $row->{"{$source}_first_seen"} ) {
@@ -112,7 +126,13 @@ class Archive {
 		if ( $row ) {
 			if ( null === $row->{"{$ref->source}_exported"} ) {
 				$row = $this->update_row( $row, array( "{$ref->source}_exported" => $imported_gmt ) );
-				$this->write( $row, null, self::bare_details( $ref ) );
+				// A mark changes only the item's sources (not its sort date or content): the post needs no rewrite.
+				$post = $row->post_id ? get_post( (int) $row->post_id ) : null;
+				if ( $post ) {
+					$this->set_terms( $post->ID, PostTypes::SOURCE, self::row_sources( $row ) );
+				} else {
+					$this->write( $row, null, self::bare_details( $ref ) );
+				}
 			}
 			return false;
 		}
@@ -123,10 +143,11 @@ class Archive {
 	}
 
 	/** Store Reddit's content for an item. First-seen dates stay; a tombstone never replaces archived content. */
-	public function fill( Item $item ): void {
+	/** @return ?object The item's row as it now stands (see queues_images()), or null when the item isn't in the archive. */
+	public function fill( Item $item ): ?object {
 		$row = $this->row( $item->fullname );
 		if ( ! $row || ( $row->filled && $item->is_tombstone() ) ) {
-			return;
+			return $row;
 		}
 		$row = $this->update_row(
 			$row,
@@ -136,6 +157,7 @@ class Archive {
 			)
 		);
 		$this->write( $row, $item );
+		return $row;
 	}
 
 	public function fill_failed( string $fullname ): void {
@@ -214,9 +236,12 @@ class Archive {
 		return $id ? $id : null;
 	}
 
-	/** Imported items queue images only when saved, or for upvotes when the user's setting is on. */
-	public function queues_images( string $fullname, bool $imported_upvote_images ): bool {
-		$row = $this->row( $fullname );
+	/**
+	 * Imported items queue images only when saved, or for upvotes when the user's setting is on.
+	 *
+	 * @param ?object $row The item's row, as fill() returns it.
+	 */
+	public static function queues_images( ?object $row, bool $imported_upvote_images ): bool {
 		if ( ! $row ) {
 			return false;
 		}
@@ -290,15 +315,42 @@ class Archive {
 		return $sources;
 	}
 
+	/** The item's bookkeeping row without raw_json (see raw_json()). */
 	private function row( string $fullname ): ?object {
 		return $this->db->get_row(
-			$this->db->prepare( 'SELECT * FROM ' . Storage::table( 'items' ) . ' WHERE user_id = %d AND fullname = %s', $this->user_id, $fullname )
+			$this->db->prepare( 'SELECT ' . self::ROW_COLUMNS . ' FROM ' . Storage::table( 'items' ) . ' WHERE user_id = %d AND fullname = %s', $this->user_id, $fullname )
 		);
 	}
 
+	/** The row's stored Reddit data: from the row when it holds it, else read for it. */
+	private function raw_json( object $row ): ?string {
+		if ( property_exists( $row, 'raw_json' ) ) {
+			return $row->raw_json;
+		}
+		return $this->db->get_var( $this->db->prepare( 'SELECT raw_json FROM ' . Storage::table( 'items' ) . ' WHERE id = %d', $row->id ) );
+	}
+
+	/** Inserts a row and returns it as stored, built from what was inserted rather than read back. */
 	private function insert_row( string $fullname, array $values ): object {
-		$this->db->insert( Storage::table( 'items' ), array_merge( array( 'user_id' => $this->user_id, 'fullname' => $fullname ), $values ) );
-		return $this->row( $fullname );
+		$values = array_merge( array( 'user_id' => $this->user_id, 'fullname' => $fullname ), $values );
+		if ( ! $this->db->insert( Storage::table( 'items' ), $values ) ) {
+			// Another process may have got there first: carry on with what is stored.
+			return $this->row( $fullname );
+		}
+		return (object) (
+			array( 'id' => (int) $this->db->insert_id ) + $values + array(
+				'post_id'            => 0,
+				'upvoted_first_seen' => null,
+				'saved_first_seen'   => null,
+				'upvoted_sort'       => null,
+				'saved_sort'         => null,
+				'upvoted_exported'   => null,
+				'saved_exported'     => null,
+				'filled'             => 0,
+				'fill_attempts'      => 0,
+				'raw_json'           => null,
+			)
+		);
 	}
 
 	private function update_row( object $row, array $changes ): object {
@@ -318,7 +370,8 @@ class Archive {
 		$existing = $row->post_id ? get_post( (int) $row->post_id ) : null;
 		if ( ! $existing && ! $item ) {
 			// The post was deleted behind our back: rebuild it from what the row remembers.
-			$raw = $row->raw_json ? json_decode( $row->raw_json, true ) : null;
+			$json = $this->raw_json( $row );
+			$raw  = $json ? json_decode( $json, true ) : null;
 			if ( is_array( $raw ) && isset( $raw['name'] ) ) {
 				$item = Item::from_data( $row->fullname, $raw );
 			} elseif ( ! $bare ) {
@@ -369,61 +422,79 @@ class Archive {
 			$this->update_row( $row, array( 'post_id' => $post_id ) );
 		}
 
-		update_post_meta( $post_id, '_afr_fullname', $row->fullname );
+		// A new post has no meta to compare with or replace.
+		$set_meta = $existing ? 'update_post_meta' : 'add_post_meta';
+		$set_meta( $post_id, '_afr_fullname', $row->fullname );
 		if ( $item ) {
-			update_post_meta( $post_id, '_afr_permalink', wp_slash( $item->permalink ) );
-			update_post_meta( $post_id, '_afr_url', wp_slash( $item->url ) );
-			update_post_meta( $post_id, '_afr_author', wp_slash( $item->author ) );
-			update_post_meta( $post_id, '_afr_created_utc', null === $item->created_utc ? '' : $item->created_utc );
+			$set_meta( $post_id, '_afr_permalink', wp_slash( $item->permalink ) );
+			$set_meta( $post_id, '_afr_url', wp_slash( $item->url ) );
+			$set_meta( $post_id, '_afr_author', wp_slash( $item->author ) );
+			$set_meta( $post_id, '_afr_created_utc', null === $item->created_utc ? '' : $item->created_utc );
 		} elseif ( ! $existing ) {
-			update_post_meta( $post_id, '_afr_permalink', wp_slash( $bare['permalink'] ) );
+			$set_meta( $post_id, '_afr_permalink', wp_slash( $bare['permalink'] ) );
 		}
 
-		$this->set_terms( $post_id, PostTypes::SOURCE, self::row_sources( $row ) );
+		$this->set_terms( $post_id, PostTypes::SOURCE, self::row_sources( $row ), ! $existing );
 		$kind      = $item ? $item->kind : ( $bare['kind'] ?? '' );
 		$subreddit = $item ? $item->subreddit : ( $bare['subreddit'] ?? '' );
 		if ( '' !== $kind ) {
-			$this->set_terms( $post_id, PostTypes::KIND, array( $kind ) );
+			$this->set_terms( $post_id, PostTypes::KIND, array( $kind ), ! $existing );
 		}
 		if ( '' !== $subreddit ) {
-			$this->set_terms( $post_id, PostTypes::SUBREDDIT, array( $subreddit ) );
+			$this->set_terms( $post_id, PostTypes::SUBREDDIT, array( $subreddit ), ! $existing );
 		}
 	}
 
 	/**
 	 * Assign terms by name, exactly: r/Cork and r/cork are different terms, though the database matches names
-	 * loosely. Ids are passed explicitly because a numeric name (r/1234) would be read as a term id.
+	 * loosely. Ids are passed explicitly because a numeric name (r/1234) would be read as a term id. Nothing is
+	 * written when the post already has exactly these terms.
+	 *
+	 * @param bool $new_post The post was just made, so it has no terms yet.
 	 */
-	private function set_terms( int $post_id, string $taxonomy, array $names ): void {
+	private function set_terms( int $post_id, string $taxonomy, array $names, bool $new_post = false ): void {
 		$ids = array();
 		foreach ( $names as $name ) {
-			$similar = get_terms(
-				array(
-					'taxonomy'   => $taxonomy,
-					'name'       => $name,
-					'hide_empty' => false,
-				)
-			);
-			$term_id = 0;
-			foreach ( is_array( $similar ) ? $similar : array() as $term ) {
-				if ( $term->name === $name ) {
-					$term_id = (int) $term->term_id;
-					break;
-				}
-			}
-			if ( ! $term_id ) {
-				// Another spelling of the name would own the slug, and WordPress then calls this one a duplicate.
-				$args = $similar ? array( 'slug' => sanitize_title( $name ) . '-' . substr( md5( $name ), 0, 8 ) ) : array();
-				$made = wp_insert_term( $name, $taxonomy, $args );
-				if ( is_wp_error( $made ) ) {
-					$made = array( 'term_id' => (int) $made->get_error_data( 'term_exists' ) );
-				}
-				$term_id = (int) $made['term_id'];
-			}
+			$term_id = $this->term_ids[ $taxonomy ][ $name ] ?? $this->term_id( $taxonomy, $name );
 			if ( $term_id ) {
-				$ids[] = $term_id;
+				// Only a term that exists is remembered: a miss is looked up again next time.
+				$this->term_ids[ $taxonomy ][ $name ] = $term_id;
+				$ids[]                                = $term_id;
+			}
+		}
+		$current = $new_post ? array() : wp_get_object_terms( $post_id, $taxonomy, array( 'fields' => 'ids' ) );
+		if ( is_array( $current ) ) {
+			$current = array_map( 'intval', $current );
+			$wanted  = array_values( array_unique( $ids ) );
+			sort( $current );
+			sort( $wanted );
+			if ( $current === $wanted ) {
+				return;
 			}
 		}
 		wp_set_object_terms( $post_id, $ids, $taxonomy );
+	}
+
+	/** The id of the term with exactly this name, made when there is none; 0 when it can't be made. */
+	private function term_id( string $taxonomy, string $name ): int {
+		$similar = get_terms(
+			array(
+				'taxonomy'   => $taxonomy,
+				'name'       => $name,
+				'hide_empty' => false,
+			)
+		);
+		foreach ( is_array( $similar ) ? $similar : array() as $term ) {
+			if ( $term->name === $name ) {
+				return (int) $term->term_id;
+			}
+		}
+		// Another spelling of the name would own the slug, and WordPress then calls this one a duplicate.
+		$args = $similar ? array( 'slug' => sanitize_title( $name ) . '-' . substr( md5( $name ), 0, 8 ) ) : array();
+		$made = wp_insert_term( $name, $taxonomy, $args );
+		if ( is_wp_error( $made ) ) {
+			$made = array( 'term_id' => (int) $made->get_error_data( 'term_exists' ) );
+		}
+		return (int) $made['term_id'];
 	}
 }

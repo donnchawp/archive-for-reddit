@@ -13,6 +13,24 @@ class PostTypes {
 	const KIND      = 'reddit_kind';
 	const TAXONOMIES = array( self::SUBREDDIT, self::SOURCE, self::KIND );
 
+	/**
+	 * Runs $work with term counting deferred, so a job writing many items recounts each term it touched once, at
+	 * the end, instead of after every write. Nested calls leave it to the outermost.
+	 *
+	 * @return mixed What $work returns.
+	 */
+	public static function deferring_term_counts( callable $work ) {
+		if ( wp_defer_term_counting() ) {
+			return $work();
+		}
+		wp_defer_term_counting( true );
+		try {
+			return $work();
+		} finally {
+			wp_defer_term_counting( false );
+		}
+	}
+
 	public static function register(): void {
 		register_post_type(
 			self::ITEM,

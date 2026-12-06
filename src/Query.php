@@ -167,8 +167,16 @@ class Query {
 		return $wpdb->prepare( "( {$table}.post_title LIKE %s OR {$table}.post_content LIKE %s )", $like, $like );
 	}
 
-	/** The term with exactly this name: "Cork" and "cork" are different subreddits, though the database matches them loosely. */
+	/**
+	 * The term with exactly this name: "Cork" and "cork" are different subreddits, though the database matches them
+	 * loosely. A page asks for the same filter terms many times (the list and each facet count): found ones are kept
+	 * for the request.
+	 */
 	private static function term_id( string $taxonomy, string $name ): int {
+		static $found = array();
+		if ( isset( $found[ $taxonomy ][ $name ] ) ) {
+			return $found[ $taxonomy ][ $name ];
+		}
 		$terms = get_terms(
 			array(
 				'taxonomy'   => $taxonomy,
@@ -178,7 +186,8 @@ class Query {
 		);
 		foreach ( is_array( $terms ) ? $terms : array() as $term ) {
 			if ( $term->name === $name ) {
-				return (int) $term->term_id;
+				$found[ $taxonomy ][ $name ] = (int) $term->term_id;
+				return $found[ $taxonomy ][ $name ];
 			}
 		}
 		return 0;

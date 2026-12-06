@@ -79,7 +79,7 @@ class Runner {
 			return new JobResult( 0, true, null, array( self::LOCKED ) );
 		}
 		try {
-			return self::run_locked( $user_id, $budget_seconds, $follow_up );
+			return PostTypes::deferring_term_counts( fn() => self::run_locked( $user_id, $budget_seconds, $follow_up ) );
 		} finally {
 			self::release( $user_id, $lock );
 		}
