@@ -107,6 +107,11 @@ $search = rest_do_request( $search_req );
 check( 'item is not in the REST API', ! str_contains( $routes, 'reddit' ) && 404 === $direct->get_status() && [] === $search->get_data(), [ $direct->get_status(), $search->get_data() ] );
 $subtypes = wp_sitemaps_get_server()->registry->get_provider( 'posts' )->get_object_subtypes();
 check( 'item is not in the posts sitemap provider', ! isset( $subtypes[ PostTypes::ITEM ] ), array_keys( $subtypes ) );
+require_once ABSPATH . 'wp-admin/includes/export.php';
+ob_start();
+export_wp( [ 'content' => 'all' ] );
+$wxr = ob_get_clean();
+check( 'admin B\'s Tools → Export of all content names no subreddit A archived', str_contains( $wxr, '</channel>' ) && ! str_contains( $wxr, 'OwnerOnlySub' ) && ! str_contains( $wxr, 'reddit_' ), strlen( $wxr ) );
 wp_set_current_user( 0 );
 
 // Deleting one item in wp-admin drops what the archive kept about it.
@@ -126,7 +131,27 @@ $archive->set_listing_complete( 'saved', true );
 $wpdb->insert( "{$wpdb->prefix}afr_imports", [ 'user_id' => $owner, 'hash' => 'h1', 'imported_at' => $run ] );
 $owner_dir = wp_upload_dir()['basedir'] . "/archive-for-reddit/$owner";
 $admin_dir = dirname( afr_media_file( $admin, 't3_pvz' ) );
+/** An autosave of the item, as the edit screen would make one; made directly if the screen can't. */
+function afr_autosave( WP_Post $post ): int {
+	wp_set_current_user( (int) $post->post_author );
+	$id = wp_create_post_autosave( [ 'post_ID' => $post->ID, 'post_type' => $post->post_type, 'post_title' => 'Edited ' . $post->post_title, 'post_content' => 'Edited text' ] );
+	if ( ! is_int( $id ) || ! $id ) {
+		$id = (int) _wp_put_post_revision( [ 'ID' => $post->ID, 'post_title' => 'Edited ' . $post->post_title, 'post_content' => 'Edited text', 'post_author' => $post->post_author ], true );
+	}
+	wp_set_current_user( 0 );
+	return (int) $id;
+}
+
+function afr_revisions_of( array $post_ids ): int {
+	global $wpdb;
+	$in = implode( ',', array_map( 'intval', $post_ids ) ?: [ 0 ] );
+	return (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = 'revision' AND post_parent IN ($in)" );
+}
+
+$owner_items = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_type = %s AND post_author = %d", PostTypes::ITEM, $owner ) );
+$autosaved   = afr_autosave( get_post( $owner_items[0] ) );
 wp_delete_user( $owner, $admin );
+check( 'deleting A leaves no autosave of her items to reassign to B', $autosaved > 0 && 0 === afr_revisions_of( $owner_items ) && ! get_post( $autosaved ), [ $autosaved, afr_revisions_of( $owner_items ) ] );
 $left = afr_count( 'items', $owner ) + afr_count( 'media', $owner ) + afr_count( 'listing_state', $owner ) + afr_count( 'imports', $owner );
 check(
 	'deleting A with reassign to B deletes A\'s items instead of reassigning them',
@@ -139,12 +164,13 @@ delete_option( Plugin::OPTION_REMOVE_ON_UNINSTALL );
 Lifecycle::uninstall();
 $kept = 1 === afr_owned_items( $admin ) && 1 === afr_count( 'items', $admin ) && is_dir( $admin_dir );
 update_option( Plugin::OPTION_REMOVE_ON_UNINSTALL, 1 );
+$admin_autosave = afr_autosave( $admin_item );
 Lifecycle::uninstall();
 $tables = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix . 'afr_' ) . '%' ) );
 $terms  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->term_taxonomy WHERE taxonomy LIKE 'reddit\\_%'" );
 check(
 	'uninstall keeps archives unless remove-on-uninstall is set',
-	$kept && 0 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = %s", PostTypes::ITEM ) ) && [] === $tables && 0 === $terms
+	$kept && 0 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = %s", PostTypes::ITEM ) ) && [] === $tables && 0 === $terms && $admin_autosave > 0 && ! get_post( $admin_autosave )
 		&& ! file_exists( wp_upload_dir()['basedir'] . '/archive-for-reddit' ) && false === get_option( Plugin::OPTION_REMOVE_ON_UNINSTALL ) && ! get_role( 'administrator' )->has_cap( Plugin::CAP ),
 	[ $kept, $tables, $terms ]
 );

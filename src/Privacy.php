@@ -16,6 +16,18 @@ class Privacy {
 		add_filter( 'wp_count_posts', array( self::class, 'count_posts' ), 10, 2 );
 		add_filter( 'pre_months_dropdown_query', array( self::class, 'months' ), 10, 2 );
 		add_filter( 'wp_sitemaps_post_types', array( self::class, 'sitemap_post_types' ) );
+		add_action(
+			'export_wp',
+			function () {
+				add_filter( 'terms_clauses', array( self::class, 'hide_item_terms' ) );
+			}
+		);
+	}
+
+	/** Tools → Export writes every custom taxonomy's terms: the subreddit names every user archived. */
+	public static function hide_item_terms( array $clauses ): array {
+		$clauses['where'] .= " AND tt.taxonomy NOT IN ('" . implode( "','", array( PostTypes::SUBREDDIT, PostTypes::SOURCE, PostTypes::KIND ) ) . "')";
+		return $clauses;
 	}
 
 	/** read_post, edit_post and delete_post on an item need its author, holding the capability. */

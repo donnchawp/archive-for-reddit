@@ -48,7 +48,8 @@ class PostTypes {
 					'delete_others_posts'    => 'do_not_allow',
 					'read_private_posts'     => 'do_not_allow',
 				),
-				'supports'            => array( 'title', 'editor', 'author' ),
+				// No editor: items aren't edited by hand, and an editor would make autosaves.
+				'supports'            => array( 'title', 'author' ),
 				'taxonomies'          => array( self::SUBREDDIT, self::SOURCE, self::KIND ),
 			)
 		);

@@ -91,11 +91,17 @@ class Lifecycle {
 		delete_option( Plugin::OPTION_REMOVE_ON_UNINSTALL );
 	}
 
-	/** Deletes posts with their meta and item terms in bulk: an archive can hold tens of thousands. */
+	/**
+	 * Deletes items with their meta, item terms and revisions in bulk: an archive can hold tens of
+	 * thousands. Revisions (an autosave from the edit screen) hold the author's edits and would
+	 * otherwise be left behind, then reassigned with the user's other posts.
+	 */
 	private static function delete_posts( array $ids ): void {
 		global $wpdb;
 		$taxonomies = "'" . implode( "','", array( PostTypes::SUBREDDIT, PostTypes::SOURCE, PostTypes::KIND ) ) . "'";
 		foreach ( array_chunk( array_map( 'intval', $ids ), 500 ) as $chunk ) {
+			$revisions = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_type = 'revision' AND post_parent IN (" . implode( ',', $chunk ) . ')' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$chunk     = array_merge( $chunk, array_map( 'intval', $revisions ) );
 			// Before the rows go: clean_post_cache() needs to find the post.
 			array_map( 'clean_post_cache', $chunk );
 			$in = implode( ',', $chunk );
