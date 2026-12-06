@@ -26,10 +26,15 @@ class Archive {
 		$this->db      = $wpdb;
 	}
 
-	/** Record an item seen in a Reddit listing. True if it is new for that source. */
-	public function record_api( Item $item, string $source, string $seen_gmt, int $position ): bool {
+	/**
+	 * Record an item seen in a Reddit listing. True if it is new for that source.
+	 *
+	 * @param string|null $sort_base_gmt Time the sort position counts back from; defaults to $seen_gmt. A resumed walk
+	 *                                   passes its first run's start so later pages still sort below earlier ones.
+	 */
+	public function record_api( Item $item, string $source, string $seen_gmt, int $position, ?string $sort_base_gmt = null ): bool {
 		self::check_source( $source );
-		$sort = SortDate::api_sort( $seen_gmt, $position );
+		$sort = SortDate::api_sort( $sort_base_gmt ?? $seen_gmt, $position );
 		$row  = $this->row( $item->fullname );
 
 		if ( ! $row ) {

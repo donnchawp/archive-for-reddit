@@ -52,8 +52,8 @@ class Sync {
 		$full     = $resuming || ! $this->archive->listing_complete( $source );
 		$after    = $cursor['after'] ?? null;
 		$position = $cursor['position'] ?? 0;
-		// A resumed walk keeps its first run's time so its positions still sort below the earlier pages.
-		$seen_gmt  = $cursor['started_gmt'] ?? $now_gmt;
+		// A resumed walk keeps its first run's time as the sort base so its positions still sort below the earlier pages.
+		$sort_base = $cursor['started_gmt'] ?? $now_gmt;
 		$known_run = 0;
 
 		while ( true ) {
@@ -65,14 +65,25 @@ class Sync {
 				$params['after'] = $after;
 			}
 			$page = $this->client->get( "/user/{$this->username}/{$source}", $params )['data'] ?? array();
+			$page['children'] = $page['children'] ?? array();
 
+			if ( $resuming && ! $page['children'] ) {
+				// The cursor's item has left the listing, so Reddit has nothing after it: start over from the top.
+				$resuming  = false;
+				$after     = null;
+				$position  = 0;
+				$sort_base = $now_gmt;
+				$this->archive->set_listing_cursor( $source, null );
+				continue;
+			}
+			$resuming = false;
 			$this->archive->set_listing_complete( $source, false );
-			foreach ( $page['children'] ?? array() as $child ) {
+			foreach ( $page['children'] as $child ) {
 				if ( ! in_array( $child['kind'] ?? '', array( 't1', 't3' ), true ) || ! isset( $child['data']['name'] ) ) {
 					continue;
 				}
 				$item = Item::from_child( $child );
-				if ( $this->archive->record_api( $item, $source, $seen_gmt, $position++ ) ) {
+				if ( $this->archive->record_api( $item, $source, $now_gmt, $position++, $sort_base ) ) {
 					$known_run = 0;
 					++$done;
 				} else {
@@ -91,7 +102,7 @@ class Sync {
 			if ( ! $after ) {
 				break;
 			}
-			$this->archive->set_listing_cursor( $source, array( 'after' => $after, 'position' => $position, 'started_gmt' => $seen_gmt ) );
+			$this->archive->set_listing_cursor( $source, array( 'after' => $after, 'position' => $position, 'started_gmt' => $sort_base ) );
 		}
 
 		$this->archive->set_listing_cursor( $source, null );

@@ -128,6 +128,7 @@ $second = $fake->requests_to( $up );
 check(
 	'an interrupted walk resumes from its cursor and keeps listing order',
 	$result->finished && 3 === count( $second ) && str_contains( end( $second )['url'], 'after=t3_c' ) && 3 === $result->done
+		&& afr_row( $u3, 't3_d' )->upvoted_first_seen === '2026-03-01 18:00:00' && afr_row( $u3, 't3_a' )->upvoted_first_seen === '2026-03-01 12:00:00'
 		&& afr_sort( $u3, 't3_d' ) === '2026-03-01 11:59:57' && afr_sort( $u3, 't3_e' ) === '2026-03-01 11:59:56'
 		&& null === afr_cursor_row( $u3, 'upvoted' )->after && ( new Archive( $u3 ) )->listing_complete( 'upvoted' ),
 	[ $result, afr_sort( $u3, 't3_d' ) ]
@@ -161,6 +162,24 @@ check(
 	'an interrupted walk is read in full even past 25 known items',
 	$result->finished && afr_post( $u4, 't3_gap' ) && 1 === $result->done,
 	[ $result ]
+);
+$fake->remove();
+
+// a cursor whose item has left the listing restarts the walk from the top
+$u7   = afr_user();
+afr_account( $u7 );
+( new Archive( $u7 ) )->set_listing_cursor( 'upvoted', [ 'after' => 't3_gone', 'position' => 3, 'started_gmt' => '2026-03-01 12:00:00' ] );
+$fake = fake_reddit( [
+	AFR_TOKEN => afr_token_route(),
+	$up       => afr_pages_route( [ 't3_gone' => afr_page( [], null ), '' => afr_page( [ 'p', 'q' ], null ) ] ),
+	$saved    => afr_pages_route( [ '' => $empty ] ),
+] );
+$result = afr_sync( $u7, 'spez', '2026-03-02 12:00:00' );
+check(
+	'a stale cursor restarts the walk from the top instead of ending it',
+	$result->finished && 2 === $result->done && 2 === $fake->count( $up ) && afr_sort( $u7, 't3_p' ) === '2026-03-02 12:00:00' && afr_sort( $u7, 't3_q' ) === '2026-03-02 11:59:59'
+		&& null === afr_cursor_row( $u7, 'upvoted' )->after && ( new Archive( $u7 ) )->listing_complete( 'upvoted' ),
+	[ $result, $fake->count( $up ) ]
 );
 $fake->remove();
 
