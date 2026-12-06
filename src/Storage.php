@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /** Bookkeeping tables. Items themselves are reddit_item posts. */
 class Storage extends BaseStorage {
-	const SCHEMA_VERSION = '1';
+	const SCHEMA_VERSION = '2';
 	const VERSION_OPTION = 'afr_schema_version';
 
 	public static function table( string $name ): string {
@@ -59,6 +59,8 @@ class Storage extends BaseStorage {
 				source varchar(10) NOT NULL,
 				complete tinyint(1) NOT NULL DEFAULT 0,
 				after varchar(64) DEFAULT NULL,
+				position int(10) unsigned NOT NULL DEFAULT 0,
+				started_gmt datetime DEFAULT NULL,
 				PRIMARY KEY  (user_id,source)",
 			'afr_imports'       => "user_id bigint(20) unsigned NOT NULL,
 				hash varchar(64) NOT NULL,

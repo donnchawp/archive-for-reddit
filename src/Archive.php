@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Archive {
 	const SOURCES      = array( 'saved', 'upvoted' );
+	/** The order listings are synced in. */
+	const SOURCES_ORDER = array( 'upvoted', 'saved' );
 	const FILL_ATTEMPTS = 3;
 
 	private int $user_id;
@@ -142,6 +144,34 @@ class Archive {
 				$source,
 				$complete ? 1 : 0
 			)
+		);
+	}
+
+	/** @return array{after:string,position:int,started_gmt:string}|null Where an unfinished listing walk stopped. */
+	public function listing_cursor( string $source ): ?array {
+		self::check_source( $source );
+		$row = $this->db->get_row(
+			$this->db->prepare( 'SELECT after, position, started_gmt FROM ' . Storage::table( 'listing_state' ) . ' WHERE user_id = %d AND source = %s', $this->user_id, $source )
+		);
+		if ( ! $row || null === $row->after || null === $row->started_gmt ) {
+			return null;
+		}
+		return array( 'after' => $row->after, 'position' => (int) $row->position, 'started_gmt' => $row->started_gmt );
+	}
+
+	/** Remember where a listing walk stopped; null forgets it. */
+	public function set_listing_cursor( string $source, ?array $cursor ): void {
+		self::check_source( $source );
+		$table = Storage::table( 'listing_state' );
+		$this->db->query( $this->db->prepare( "INSERT IGNORE INTO $table (user_id, source) VALUES (%d, %s)", $this->user_id, $source ) );
+		$this->db->update(
+			$table,
+			array(
+				'after'       => $cursor['after'] ?? null,
+				'position'    => $cursor['position'] ?? 0,
+				'started_gmt' => $cursor['started_gmt'] ?? null,
+			),
+			array( 'user_id' => $this->user_id, 'source' => $source )
 		);
 	}
 
