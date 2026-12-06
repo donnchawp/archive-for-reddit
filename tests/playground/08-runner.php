@@ -307,6 +307,20 @@ check(
 	[ $error, $printed ]
 );
 
+// Under WP-CLI, --user is WP-CLI's own global option: it logs that user in and never reaches the
+// command's arguments (`wp archive-for-reddit migrate-python <dir> --user=x` said "--user is required").
+$w_user = afr_runner_user( false );
+$w_zip  = afr_export_zip();
+rename( $w_zip, $w_zip . '.zip' );
+$w_zip .= '.zip';
+wp_set_current_user( $w_user );
+[ , $error ] = afr_cli( fn() => $cli->import( [ $w_zip ], [] ) );
+wp_clear_scheduled_hook( Runner::HOOK, [ $w_user ] );
+check( 'with WP-CLI\'s --user, a command that needs a user acts for the user it logged in', null === $error && 1 === count( Import::pending( $w_user ) ), $error ? $error->getMessage() : null );
+[ $printed, $error ] = afr_cli( fn() => $cli->status( [], [] ) );
+wp_set_current_user( 0 );
+check( 'with WP-CLI\'s --user, status shows only the user it logged in', null === $error && str_contains( $printed, "User $w_user " ) && ! str_contains( $printed, "User $c_user " ), $printed );
+
 // run with no --user: users with the capability and something to do
 $e_pending   = afr_runner_user( false );
 $e_connected = afr_runner_user( true );

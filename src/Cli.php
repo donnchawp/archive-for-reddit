@@ -39,7 +39,7 @@ class Cli {
 			}
 			$budget = (int) $assoc_args['budget'];
 		}
-		$ids = isset( $assoc_args['user'] ) ? array( self::resolve_user( (string) $assoc_args['user'] ) ) : Runner::users_with_work();
+		$ids = '' !== self::user_ref( $assoc_args ) ? array( self::resolve_user( self::user_ref( $assoc_args ) ) ) : Runner::users_with_work();
 		if ( ! $ids ) {
 			self::say( 'Nothing to run: no user with the capability has a connected account, a queued import or queued images.' );
 		}
@@ -63,7 +63,7 @@ class Cli {
 	 * @param array<string,string>  $assoc_args
 	 */
 	public function import( $args, $assoc_args ): void {
-		$user_id = self::resolve_user( (string) ( $assoc_args['user'] ?? '' ) );
+		$user_id = self::resolve_user( self::user_ref( $assoc_args ) );
 		$path    = isset( $args[0] ) ? realpath( (string) $args[0] ) : false;
 		if ( false === $path || ! is_file( $path ) || ! is_readable( $path ) ) {
 			self::fail( 'Cannot read ' . ( $args[0] ?? 'a zip' ) . '.' );
@@ -103,7 +103,7 @@ class Cli {
 	 * @param array<string,string>  $assoc_args
 	 */
 	public function migrate_python( $args, $assoc_args ): void {
-		$user_id = self::resolve_user( (string) ( $assoc_args['user'] ?? '' ) );
+		$user_id = self::resolve_user( self::user_ref( $assoc_args ) );
 		$dir     = isset( $args[0] ) ? realpath( (string) $args[0] ) : false;
 		if ( false === $dir || ! is_dir( $dir ) ) {
 			self::fail( 'No such folder: ' . ( $args[0] ?? '(none given)' ) );
@@ -139,7 +139,7 @@ class Cli {
 	 * @param array<string,string>  $assoc_args
 	 */
 	public function status( $args, $assoc_args ): void {
-		$ids = isset( $assoc_args['user'] ) ? array( self::resolve_user( (string) $assoc_args['user'] ) ) : Runner::candidates();
+		$ids = '' !== self::user_ref( $assoc_args ) ? array( self::resolve_user( self::user_ref( $assoc_args ) ) ) : Runner::candidates();
 		foreach ( $ids as $user_id ) {
 			$account = Account::get( $user_id );
 			// Only these fields: the account also holds the refresh token.
@@ -195,6 +195,19 @@ class Cli {
 	private static function label( int $user_id ): string {
 		$user = get_userdata( $user_id );
 		return sprintf( 'User %d (%s)', $user_id, $user ? $user->user_login : '?' );
+	}
+
+	/**
+	 * Which user --user names. WP-CLI keeps --user as its own global option: it logs that user in and the
+	 * command never sees the flag, so the logged-in user is the answer there. A direct call may still pass it.
+	 *
+	 * @param array<string,string> $assoc_args
+	 */
+	private static function user_ref( array $assoc_args ): string {
+		if ( isset( $assoc_args['user'] ) ) {
+			return (string) $assoc_args['user'];
+		}
+		return get_current_user_id() > 0 ? (string) get_current_user_id() : '';
 	}
 
 	/** A user with the capability, by ID or login. */
