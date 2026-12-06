@@ -177,6 +177,11 @@ class Cli {
 				} elseif ( 0 === $result->done ) {
 					break; // No progress and nothing to wait for: another pass would only repeat this one.
 				}
+				// A long run would otherwise keep every post and meta it touched in this process's object cache.
+				// (A persistent cache that can't drop only its in-memory copy is left alone.)
+				if ( wp_cache_supports( 'flush_runtime' ) ) {
+					wp_cache_flush_runtime();
+				}
 			}
 		} while ( 0 === $budget && ! $result->finished );
 
