@@ -81,19 +81,55 @@ check(
 );
 $fake->remove();
 
-// a 401 from the API
+// a 401 from the API: refresh once, retry once
 $au   = afr_user();
-$fake = fake_reddit( [ AFR_TOKEN => afr_token_route( 'stale' ), 'oauth.reddit.com/api/v1/me' => [ 401, [ 'message' => 'Unauthorized' ] ] ] );
-$e    = afr_throws( fn() => ( new Client( afr_account( $au ) ) )->get( '/api/v1/me', [] ) );
-check( '401 from the API marks needs_reconnect and throws AuthFailed', $e instanceof AuthFailed && 'needs_reconnect' === Account::get( $au )->status, [ $e ? get_class( $e ) : null ] );
+$fake = fake_reddit( [
+	AFR_TOKEN                    => fn( $u, $a, $n ) => afr_token_route( "acc-$n" ),
+	'oauth.reddit.com/api/v1/me' => fn( $u, $a, $n ) => 0 === $n ? [ 401, [ 'message' => 'Unauthorized' ] ] : [ 200, [ 'name' => 'spez' ] ],
+] );
+$me = ( new Client( afr_account( $au ) ) )->get( '/api/v1/me', [] );
+$api = $fake->requests_to( 'oauth.reddit.com/api/v1/me' );
+check(
+	'a 401 with a valid refresh token refreshes and retries',
+	'spez' === ( $me['name'] ?? '' ) && 'connected' === Account::get( $au )->status && 2 === $fake->count( AFR_TOKEN ) && 2 === count( $api )
+		&& 'Bearer acc-1' === ( $api[1]['args']['headers']['Authorization'] ?? '' ),
+	[ $fake->count( AFR_TOKEN ), count( $api ) ]
+);
+$fake->remove();
+
+$au2  = afr_user();
+$fake = fake_reddit( [ AFR_TOKEN => afr_token_route( 'stale' ), 'oauth.reddit.com/api/v1/me' => [ 401, [] ] ] );
+$e    = afr_throws( fn() => ( new Client( afr_account( $au2 ) ) )->get( '/api/v1/me', [] ) );
+check( 'a 401 that persists after one retry marks needs_reconnect and throws AuthFailed', $e instanceof AuthFailed && 'needs_reconnect' === Account::get( $au2 )->status && 2 === $fake->count( 'oauth.reddit.com/api/v1/me' ), [ $e ? get_class( $e ) : null, $fake->count( 'oauth.reddit.com/api/v1/me' ) ] );
+$fake->remove();
+
+// redirects and paths
+$ou   = afr_user();
+$fake = fake_reddit( [
+	AFR_TOKEN                      => afr_token_route(),
+	'oauth.reddit.com/user/x/saved' => [ 302, '', [ 'Location' => 'https://evil.example/steal' ] ],
+	'evil.example/steal'           => [ 200, [] ],
+] );
+$e = afr_throws( fn() => ( new Client( afr_account( $ou ) ) )->get( '/user/x/saved', [] ) );
+$sent = $fake->requests_to( 'oauth.reddit.com/user/x/saved' )[0]['args'] ?? [];
+$tok  = $fake->requests_to( AFR_TOKEN )[0]['args'] ?? [];
+check( 'a 3xx from the API is not followed', $e instanceof RedditError && 0 === ( $sent['redirection'] ?? null ) && 0 === ( $tok['redirection'] ?? null ) && 0 === $fake->count( 'evil.example/steal' ), [ $sent['redirection'] ?? null, $tok['redirection'] ?? null ] );
+$e = afr_throws( fn() => ( new Client( afr_account( $ou ) ) )->get( '@evil.example/x', [] ) );
+check( 'a path without a leading slash is refused', $e instanceof RedditError && 0 === $fake->count( 'evil.example/steal' ) && 1 === count( $fake->requests_to( 'oauth.reddit.com/user/x/saved' ) ), [ $e ? get_class( $e ) : null ] );
 $fake->remove();
 
 // rate limit
 $lu   = afr_user();
-$fake = fake_reddit( [ AFR_TOKEN => afr_token_route(), 'oauth.reddit.com/user/x/saved' => [ 200, [ 'data' => [] ], [ 'X-Ratelimit-Remaining' => '0.0', 'X-Ratelimit-Reset' => '37' ] ] ] );
-$e    = afr_throws( fn() => ( new Client( afr_account( $lu ) ) )->get( '/user/x/saved', [] ) );
-check( 'remaining 0 throws RateLimited with reset seconds', $e instanceof RateLimited && 37 === $e->wait_seconds, [ $e ? get_class( $e ) : null ] );
+$fake = fake_reddit( [ AFR_TOKEN => afr_token_route(), 'oauth.reddit.com/user/x/saved' => [ 200, [ 'data' => [ 'children' => [ 1 ] ] ], [ 'X-Ratelimit-Remaining' => '0.0', 'X-Ratelimit-Reset' => '37' ] ] ] );
+$page = ( new Client( afr_account( $lu ) ) )->get( '/user/x/saved', [] );
+$e    = afr_throws( fn() => ( new Client( Account::get( $lu ) ) )->get( '/user/x/saved', [] ) );
+check(
+	'remaining 0 returns the page and makes the next get throw RateLimited with reset seconds',
+	[ 1 ] === ( $page['data']['children'] ?? null ) && $e instanceof RateLimited && $e->wait_seconds > 30 && $e->wait_seconds <= 37 && 1 === $fake->count( 'oauth.reddit.com/user/x/saved' ),
+	[ $e ? get_class( $e ) : null, $fake->count( 'oauth.reddit.com/user/x/saved' ) ]
+);
 $fake->remove();
+delete_transient( 'afr_ratelimit_' . $lu );
 
 $fake = fake_reddit( [ AFR_TOKEN => afr_token_route(), 'oauth.reddit.com/user/x/saved' => [ 429, [], [ 'Retry-After' => '12' ] ] ] );
 $e    = afr_throws( fn() => ( new Client( afr_account( $lu ) ) )->get( '/user/x/saved', [] ) );
@@ -111,5 +147,8 @@ $fake->remove();
 $du = afr_user();
 afr_account( $du );
 set_transient( 'afr_token_' . $du, 'acc', 3600 );
+set_transient( 'afr_ratelimit_' . $du, 30, 30 );
 \ArchiveForReddit\Lifecycle::delete_user_archive( $du );
-check( 'deleting a user removes their Reddit account and cached access token', '' === get_user_meta( $du, 'afr_account', true ) && false === get_transient( 'afr_token_' . $du ) );
+check( 'removing a user from one site keeps their network-wide Reddit login', is_array( get_user_meta( $du, 'afr_account', true ) ) && 'acc' === get_transient( 'afr_token_' . $du ) );
+do_action( 'delete_user', $du );
+check( 'deleting a user removes their Reddit account, cached access token and rate-limit mark', '' === get_user_meta( $du, 'afr_account', true ) && false === get_transient( 'afr_token_' . $du ) && false === get_transient( 'afr_ratelimit_' . $du ) );

@@ -54,24 +54,40 @@ class Client {
 	 * @throws RedditError On network failures, 5xx and other errors.
 	 */
 	public function get( string $path, array $params ): array {
-		$url      = add_query_arg( array( 'raw_json' => 1 ) + $params, self::API_HOST . $path );
-		$response = wp_remote_get(
-			$url,
-			array(
-				'timeout'    => 20,
-				'user-agent' => $this->user_agent(),
-				'headers'    => array( 'Authorization' => 'Bearer ' . $this->access_token() ),
-			)
-		);
-		if ( is_wp_error( $response ) ) {
-			throw new RedditError( 'Could not reach Reddit: ' . $response->get_error_message() );
+		// The path is appended to Reddit's host: anything else could point the bearer token elsewhere.
+		if ( '/' !== substr( $path, 0, 1 ) || '/' === substr( $path, 1, 1 ) ) {
+			throw new RedditError( 'Not a Reddit API path.' );
+		}
+		$limit_key = Account::ratelimit_transient( $this->account->user_id );
+		$until     = (int) get_transient( $limit_key );
+		if ( $until > time() ) {
+			throw new RateLimited( $until - time() );
+		}
+		$url = add_query_arg( array( 'raw_json' => 1 ) + $params, self::API_HOST . $path );
+		// A 401 may only mean the cached token expired early: refresh once and retry once.
+		for ( $attempt = 0; ; $attempt++ ) {
+			$response = wp_remote_get(
+				$url,
+				array(
+					'timeout'     => 20,
+					'redirection' => 0,
+					'user-agent'  => $this->user_agent(),
+					'headers'     => array( 'Authorization' => 'Bearer ' . $this->access_token() ),
+				)
+			);
+			if ( is_wp_error( $response ) ) {
+				throw new RedditError( 'Could not reach Reddit: ' . $response->get_error_message() );
+			}
+			if ( 401 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+				break;
+			}
+			delete_transient( Account::token_transient( $this->account->user_id ) );
+			if ( $attempt > 0 ) {
+				$this->needs_reconnect( 'Reddit rejected the access token.' );
+				throw new AuthFailed( 'Reddit rejected the access token.' );
+			}
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
-		if ( 401 === $status ) {
-			delete_transient( Account::token_transient( $this->account->user_id ) );
-			$this->needs_reconnect( 'Reddit rejected the access token.' );
-			throw new AuthFailed( 'Reddit rejected the access token.' );
-		}
 		if ( 429 === $status ) {
 			$wait = (int) wp_remote_retrieve_header( $response, 'retry-after' );
 			throw new RateLimited( $wait > 0 ? $wait : 60 );
@@ -81,7 +97,9 @@ class Client {
 		}
 		$remaining = wp_remote_retrieve_header( $response, 'x-ratelimit-remaining' );
 		if ( '' !== $remaining && (float) $remaining < 1 ) {
-			throw new RateLimited( (int) wp_remote_retrieve_header( $response, 'x-ratelimit-reset' ) ?: 60 );
+			$reset = (int) wp_remote_retrieve_header( $response, 'x-ratelimit-reset' );
+			$reset = $reset > 0 ? $reset : 60;
+			set_transient( $limit_key, time() + $reset, $reset );
 		}
 		$data = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( ! is_array( $data ) ) {
@@ -139,8 +157,9 @@ class Client {
 		$response = wp_remote_post(
 			self::TOKEN_URL,
 			array(
-				'timeout'    => 20,
-				'user-agent' => $this->user_agent(),
+				'timeout'     => 20,
+				'redirection' => 0,
+				'user-agent'  => $this->user_agent(),
 				// An installed app has no secret: Basic auth with an empty password.
 				'headers'    => array( 'Authorization' => 'Basic ' . base64_encode( $this->account->client_id . ':' ) ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 				'body'       => $body,

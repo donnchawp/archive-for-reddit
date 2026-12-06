@@ -17,6 +17,8 @@ class Lifecycle {
 		// Both fire before core reassigns the user's posts (wp_delete_user, remove_user_from_blog),
 		// and wpmu_delete_user removes the user from each of their sites first.
 		add_action( 'delete_user', array( self::class, 'delete_user_archive' ) );
+		// The Reddit login is network-wide: only deleting the user ends it, not leaving one site.
+		add_action( 'delete_user', array( self::class, 'delete_user_login' ) );
 		add_action( 'remove_user_from_blog', array( self::class, 'delete_user_archive' ) );
 		add_action( 'before_delete_post', array( self::class, 'forget_item' ), 10, 2 );
 	}
@@ -34,9 +36,16 @@ class Lifecycle {
 			$wpdb->delete( Storage::table( $table ), array( 'user_id' => $user_id ) );
 		}
 		self::delete_dir( MediaQueue::root() . '/' . $user_id );
-		// The Reddit login goes with the archive it fed.
+	}
+
+	/** The user's Reddit login, cached access token and rate-limit mark. */
+	public static function delete_user_login( int $user_id ): void {
+		if ( $user_id <= 0 ) {
+			return;
+		}
 		delete_user_meta( $user_id, Account::META );
 		delete_transient( Account::token_transient( $user_id ) );
+		delete_transient( Account::ratelimit_transient( $user_id ) );
 	}
 
 	/** When an item's post is deleted, its bookkeeping row, media rows and images go with it. */
@@ -88,8 +97,7 @@ class Lifecycle {
 		}
 		self::delete_dir( MediaQueue::root() );
 		foreach ( get_users( array( 'meta_key' => Account::META, 'fields' => 'ID', 'number' => -1 ) ) as $user_id ) { // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-			delete_user_meta( (int) $user_id, Account::META );
-			delete_transient( Account::token_transient( (int) $user_id ) );
+			self::delete_user_login( (int) $user_id );
 		}
 		foreach ( wp_roles()->role_objects as $role ) {
 			$role->remove_cap( Plugin::CAP );

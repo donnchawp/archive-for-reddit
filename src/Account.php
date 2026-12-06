@@ -42,6 +42,11 @@ class Account {
 		update_user_meta( $this->user_id, self::META, get_object_vars( $this ) );
 	}
 
+	/** Name of the transient that remembers Reddit's rate-limit window for this user. */
+	public static function ratelimit_transient( int $user_id ): string {
+		return 'afr_ratelimit_' . $user_id;
+	}
+
 	/** Name of the transient holding this user's short-lived access token. */
 	public static function token_transient( int $user_id ): string {
 		return 'afr_token_' . $user_id;

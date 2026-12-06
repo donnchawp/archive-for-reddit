@@ -29,4 +29,5 @@ check( 'mismatched state is refused', null !== refused( 'redditisfun://auth?stat
 check( 'missing state is refused', null !== refused( 'redditisfun://auth?code=abc#_', 's1' ) );
 check( 'error=access_denied is refused', null !== refused( 'redditisfun://auth?error=access_denied&state=s1#_', 's1' ) );
 check( 'redirect without a code is refused', null !== refused( 'redditisfun://auth?state=s1#_', 's1' ) );
+check( 'empty expected state is refused', null !== refused( 'redditisfun://auth?state=&code=evil#_', '' ) );
 finish();

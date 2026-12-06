@@ -29,6 +29,9 @@ final class OAuth {
 	 * @throws AuthFailed On an error from Reddit, a state that isn't this attempt's, or no code.
 	 */
 	public static function parse_redirect( string $url, string $expected_state ): string {
+		if ( '' === $expected_state ) {
+			throw new AuthFailed( 'There is no login attempt to match: start again.' );
+		}
 		$query = array();
 		// parse_url() rejects some app-scheme URLs; the query is all that matters.
 		$url = trim( $url );
