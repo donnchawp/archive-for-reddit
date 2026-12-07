@@ -1,0 +1,4 @@
+/vendor/
+/dist/
+/Makefile.local
+/.cache/

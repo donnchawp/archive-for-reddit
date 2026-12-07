@@ -1,0 +1,6 @@
+{"kind": "t3", "data": {"name": "t3_gal1", "id": "gal1", "subreddit": "itookapicture", "author": "bob", "title": "Three shots", "selftext": "", "url": "https://www.reddit.com/gallery/gal1", "permalink": "/r/itookapicture/comments/gal1/three_shots/", "created_utc": 1764900100.0, "is_gallery": true, "is_self": false,
+ "gallery_data": {"items": [{"media_id": "m2", "id": 1}, {"media_id": "m1", "id": 2}, {"media_id": "m3", "id": 3}]},
+ "media_metadata": {
+  "m1": {"status": "valid", "e": "Image", "m": "image/jpg", "s": {"u": "https://preview.redd.it/m1.jpg?width=2000&amp;format=pjpg&amp;s=111", "x": 2000, "y": 1500}},
+  "m2": {"status": "valid", "e": "Image", "m": "image/png", "s": {"u": "https://preview.redd.it/m2.png?width=2000&amp;format=png&amp;s=222", "x": 2000, "y": 1500}},
+  "m3": {"status": "valid", "e": "Image", "m": "image/jpg", "s": {"u": "https://preview.redd.it/m3.jpg?width=2000&amp;s=333", "x": 2000, "y": 1500}}}}}

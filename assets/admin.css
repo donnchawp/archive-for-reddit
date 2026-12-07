@@ -1,0 +1,35 @@
+.afr-settings .afr-card {
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	border-radius: 4px;
+	margin: 16px 0;
+	max-width: 760px;
+	padding: 4px 20px 16px;
+}
+
+.afr-settings .afr-status {
+	border-left: 4px solid #8c8f94;
+	margin: 12px 0;
+	padding: 8px 12px;
+}
+
+.afr-settings .afr-status--connected {
+	border-left-color: #00a32a;
+}
+
+.afr-settings .afr-status--needs_reconnect {
+	border-left-color: #dba617;
+}
+
+.afr-settings .afr-status--error {
+	border-left-color: #d63638;
+}
+
+.afr-settings code {
+	word-break: break-all;
+}
+
+.afr-settings .afr-field-wide {
+	max-width: 100%;
+	width: 36em;
+}
