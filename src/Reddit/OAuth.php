@@ -42,7 +42,7 @@ final class OAuth {
 			parse_str( false === $hash ? $query_string : substr( $query_string, 0, $hash ), $query );
 		}
 		if ( isset( $query['error'] ) ) {
-			throw new AuthFailed( 'Reddit returned an error: ' . preg_replace( '/[^a-z_ ]/i', '', (string) $query['error'] ) );
+			throw new AuthFailed( 'Reddit returned an error: ' . preg_replace( '/[^a-z_ ]/i', '', (string) $query['error'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text, escaped where it is shown.
 		}
 		if ( ! isset( $query['state'] ) || ! is_string( $query['state'] ) || ! hash_equals( $expected_state, $query['state'] ) ) {
 			throw new AuthFailed( 'The state does not match: use the URL from this login attempt.' );

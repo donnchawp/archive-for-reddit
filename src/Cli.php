@@ -5,6 +5,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, and queries core has no function for; per-user results aren't worth caching.
+
 /**
  * Archive for Reddit from the command line. The commands are plain methods, so they can be called
  * without WP-CLI: errors then throw a RuntimeException and output is echoed.
@@ -76,55 +78,6 @@ class Cli {
 		} else {
 			self::fail( Settings::notices()[ $notice ] ?? 'The import failed.' );
 		}
-	}
-
-	/**
-	 * Copies the Python prototype's archive into a user's archive: items with their first-seen dates and
-	 * order, archived text and downloaded images. Reads the data folder without changing it; running it again
-	 * adds nothing, except images an earlier run could not copy.
-	 *
-	 * If the archive already holds items from a sync, those items move to the prototype's first-seen and sort dates
-	 * when those are earlier (never later); everything else about them is left as it is.
-	 *
-	 * The database is opened read-only, but one in WAL mode (the prototype's default) needs its folder writable for
-	 * lock files: on a read-only folder, copy the data folder somewhere writable and migrate the copy.
-	 *
-	 * ## OPTIONS
-	 *
-	 * <data_dir>
-	 * : The prototype's data folder, holding archive.db and media/.
-	 *
-	 * --user=<id|login>
-	 * : Whose archive it goes into.
-	 *
-	 * @subcommand migrate-python
-	 *
-	 * @param string[]              $args
-	 * @param array<string,string>  $assoc_args
-	 */
-	public function migrate_python( $args, $assoc_args ): void {
-		$user_id = self::resolve_user( self::user_ref( $assoc_args ) );
-		$dir     = isset( $args[0] ) ? realpath( (string) $args[0] ) : false;
-		if ( false === $dir || ! is_dir( $dir ) ) {
-			self::fail( 'No such folder: ' . ( $args[0] ?? '(none given)' ) );
-		}
-		try {
-			$result = Migrate::run( $user_id, $dir, static fn( int $done, int $total ) => self::say( "  $done of $total items" ) );
-		} catch ( \RuntimeException $e ) {
-			self::fail( $e->getMessage() );
-		}
-		self::say(
-			sprintf(
-				'User %d: %d items added, %d existing items moved to earlier dates, %d images copied, %d images left to download, %d carried over as failed, %d items skipped (no usable data).',
-				$user_id,
-				$result['items'],
-				$result['moved'],
-				$result['media'],
-				$result['queued'],
-				$result['failed'],
-				$result['skipped']
-			)
-		);
 	}
 
 	/**
@@ -228,7 +181,7 @@ class Cli {
 
 	private static function count( string $table, int $user_id, string $where ): int {
 		global $wpdb;
-		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Storage::table( $table ) . " WHERE user_id = %d $where", $user_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed fragments from this class.
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Storage::table( $table ) . " WHERE user_id = %d $where", $user_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed fragments from this class.
 	}
 
 	private static function say( string $message ): void {
@@ -243,6 +196,6 @@ class Cli {
 		if ( class_exists( '\WP_CLI' ) ) {
 			\WP_CLI::error( $message );
 		}
-		throw new \RuntimeException( $message );
+		throw new \RuntimeException( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text for the terminal.
 	}
 }

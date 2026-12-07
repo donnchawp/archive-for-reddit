@@ -1,6 +1,8 @@
 <?php
 namespace ArchiveForReddit;
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, and queries core has no function for; per-user results aren't worth caching.
+
 /**
  * The user's archive as a CSV, streamed in batches: an archive can hold tens of thousands of items.
  * (No ABSPATH guard: row() is pure and tested without WordPress, like Item.)
@@ -63,10 +65,10 @@ class CsvExport {
 		header( 'Content-Type: text/csv; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="reddit-archive.csv"' );
 		header( 'X-Content-Type-Options: nosniff' );
-		set_time_limit( 0 );
+		set_time_limit( 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- a large archive streams for longer than max_execution_time.
 		$out = fopen( 'php://output', 'w' );
 		self::write( $out, get_current_user_id(), true );
-		fclose( $out );
+		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- the response stream, not a file.
 		exit;
 	}
 
@@ -79,12 +81,12 @@ class CsvExport {
 	public static function write( $out, int $user_id, bool $flush = false ): int {
 		global $wpdb;
 		$items = Storage::table( 'items' );
-		fwrite( $out, "\xEF\xBB\xBF" );
+		fwrite( $out, "\xEF\xBB\xBF" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- the stream passed in (the response, or a file in tests), not a file to write.
 		self::put( $out, self::COLUMNS );
 		$after = 0;
 		$count = 0;
 		while ( true ) {
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, fullname, post_id, upvoted_first_seen, saved_first_seen, upvoted_exported, saved_exported FROM $items WHERE user_id = %d AND id > %d ORDER BY id LIMIT %d", $user_id, $after, self::BATCH ) );
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, fullname, post_id, upvoted_first_seen, saved_first_seen, upvoted_exported, saved_exported FROM $items WHERE user_id = %d AND id > %d ORDER BY id LIMIT %d", $user_id, $after, self::BATCH ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- table names come from Storage::table(): the prefix and a constant.
 			if ( ! $rows ) {
 				break;
 			}
@@ -117,7 +119,7 @@ class CsvExport {
 		$terms    = array( PostTypes::KIND => array(), PostTypes::SUBREDDIT => array() );
 		if ( $post_ids ) {
 			$in = implode( ',', $post_ids );
-			foreach ( $wpdb->get_results( "SELECT ID, post_title, post_content FROM $wpdb->posts WHERE ID IN ($in)" ) as $post ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- integers only.
+			foreach ( $wpdb->get_results( "SELECT ID, post_title, post_content FROM $wpdb->posts WHERE ID IN ($in)" ) as $post ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- integers only.
 				$posts[ (int) $post->ID ] = $post;
 			}
 			update_meta_cache( 'post', $post_ids );

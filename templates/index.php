@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- included inside a function: these are locals.
+
 // The router checks this too; the page shows private data, so it doesn't rely on that alone.
 if ( ! current_user_can( Plugin::CAP ) ) {
 	wp_die( esc_html__( 'You are not allowed to use the Reddit archive.', 'archive-for-reddit' ), '', array( 'response' => 403 ) );

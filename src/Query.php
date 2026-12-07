@@ -5,6 +5,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, and queries core has no function for; per-user results aren't worth caching.
+
 /**
  * What the viewer shows: one page of a user's items, and the facet counts beside it. Both page and count in
  * SQL, so an archive of tens of thousands of items costs the same as a small one.
@@ -49,14 +51,15 @@ class Query {
 		global $wpdb;
 		$key      = self::facet_key( $facet );
 		$taxonomy = self::FACETS[ $key ];
-		$rows     = $wpdb->get_results(
+		$rows     = $wpdb->get_results( // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter -- where() is prepared.
 			$wpdb->prepare(
 				"SELECT t.name, c.n FROM (
 					SELECT tt.term_id, COUNT(*) AS n FROM {$wpdb->posts} p
 					JOIN {$wpdb->term_relationships} tr ON tr.object_id = p.ID
 					JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id AND tt.taxonomy = %s
-					WHERE " . self::where( $user_id, $state, $key ) . " GROUP BY tt.term_id
-				) c JOIN {$wpdb->terms} t ON t.term_id = c.term_id ORDER BY c.n DESC, t.name ASC, t.term_id ASC", // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- where() is prepared.
+					WHERE " . self::where( $user_id, $state, $key ) . // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- where() is prepared.
+				" GROUP BY tt.term_id
+				) c JOIN {$wpdb->terms} t ON t.term_id = c.term_id ORDER BY c.n DESC, t.name ASC, t.term_id ASC",
 				$taxonomy
 			)
 		);
@@ -66,13 +69,13 @@ class Query {
 	/** How many items match the state, leaving out the filter $ignore (a ViewState key) when given. */
 	public static function count( int $user_id, ViewState $state, string $ignore = '' ): int {
 		global $wpdb;
-		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} p WHERE " . self::where( $user_id, $state, $ignore ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- where() is prepared.
+		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} p WHERE " . self::where( $user_id, $state, $ignore ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- where() is prepared.
 	}
 
 	private static function facet_key( string $facet ): string {
 		$key = isset( self::FACETS[ $facet ] ) ? $facet : array_search( $facet, self::FACETS, true );
 		if ( false === $key ) {
-			throw new \InvalidArgumentException( 'Unknown facet: ' . $facet );
+			throw new \InvalidArgumentException( 'Unknown facet: ' . $facet ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text, escaped where it is shown.
 		}
 		return $key;
 	}
@@ -110,7 +113,7 @@ class Query {
 			);
 		}
 		if ( 'gallery' === $state->view ) {
-			$args['meta_query'] = array(
+			$args['meta_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- the gallery: one EXISTS key within one user's items.
 				array(
 					'key'     => self::HAS_IMAGES,
 					'compare' => 'EXISTS',
@@ -164,7 +167,7 @@ class Query {
 	private static function search_sql( string $q, string $table ): string {
 		global $wpdb;
 		$like = '%' . $wpdb->esc_like( $q ) . '%';
-		return $wpdb->prepare( "( {$table}.post_title LIKE %s OR {$table}.post_content LIKE %s )", $like, $like );
+		return $wpdb->prepare( "( {$table}.post_title LIKE %s OR {$table}.post_content LIKE %s )", $like, $like ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- a table alias from this class.
 	}
 
 	/**

@@ -10,6 +10,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- included inside a function: these are locals.
 ?>
 <div class="afr-card">
 	<h2><?php esc_html_e( 'Import a Reddit data export', 'archive-for-reddit' ); ?></h2>

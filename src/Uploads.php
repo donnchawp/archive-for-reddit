@@ -48,7 +48,7 @@ class Uploads {
 			return false;
 		}
 		// The temp file is private to the job's OS user: give the image the permissions uploads get, so the web server can read it.
-		chmod( $file, defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : ( fileperms( ABSPATH . 'index.php' ) & 0777 | 0644 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.chmod_chmod
+		chmod( $file, defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : ( fileperms( ABSPATH . 'index.php' ) & 0777 | 0644 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 		return true;
 	}
 
@@ -84,7 +84,7 @@ class Uploads {
 	 * Buffers that can't be removed are left alone rather than looped on.
 	 */
 	public static function prepare_download(): bool {
-		// phpcs:ignore WordPress.PHP.IniSet.Risky -- this response only, and only to stop it being compressed.
+		// phpcs:ignore WordPress.PHP.IniSet.Risky,Squiz.PHP.DiscouragedFunctions.Discouraged -- this response only, and only to stop it being compressed.
 		@ini_set( 'zlib.output_compression', 'Off' );
 		while ( ob_get_level() && @ob_end_clean() ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a buffer that can't be removed returns false.
 		}

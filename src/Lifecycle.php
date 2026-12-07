@@ -5,6 +5,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, and queries core has no function for; per-user results aren't worth caching.
+
 /**
  * Archives end with their owner: deleting a user deletes their archive whatever the "attribute
  * content to" choice, so it's never handed to someone else. Deleting one item drops its bookkeeping
@@ -88,7 +90,7 @@ class Lifecycle {
 		}
 		$user_id  = (int) $post->post_author;
 		$items    = Storage::table( 'items' );
-		$fullname = $wpdb->get_var( $wpdb->prepare( "SELECT fullname FROM $items WHERE user_id = %d AND post_id = %d", $user_id, $post_id ) );
+		$fullname = $wpdb->get_var( $wpdb->prepare( "SELECT fullname FROM $items WHERE user_id = %d AND post_id = %d", $user_id, $post_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- table names come from Storage::table(): the prefix and a constant.
 		if ( null === $fullname ) {
 			return;
 		}
@@ -114,7 +116,7 @@ class Lifecycle {
 		self::delete_posts( $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_type = %s", PostTypes::ITEM ) ) );
 
 		$in    = implode( ',', array_fill( 0, count( PostTypes::TAXONOMIES ), '%s' ) );
-		$terms = $wpdb->get_results( $wpdb->prepare( "SELECT term_id, term_taxonomy_id FROM $wpdb->term_taxonomy WHERE taxonomy IN ($in)", ...PostTypes::TAXONOMIES ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$terms = $wpdb->get_results( $wpdb->prepare( "SELECT term_id, term_taxonomy_id FROM $wpdb->term_taxonomy WHERE taxonomy IN ($in)", ...PostTypes::TAXONOMIES ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only.
 		foreach ( array_chunk( $terms, 500 ) as $chunk ) {
 			$term_ids = implode( ',', array_map( 'intval', wp_list_pluck( $chunk, 'term_id' ) ) );
 			$tt_ids   = implode( ',', array_map( 'intval', wp_list_pluck( $chunk, 'term_taxonomy_id' ) ) );
@@ -128,7 +130,7 @@ class Lifecycle {
 		}
 
 		foreach ( self::TABLES as $table ) {
-			$wpdb->query( 'DROP TABLE IF EXISTS ' . Storage::table( $table ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$wpdb->query( 'DROP TABLE IF EXISTS ' . Storage::table( $table ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.SchemaChange -- uninstall drops the plugin's own tables.
 		}
 		self::delete_dir( MediaQueue::root() );
 		foreach ( get_users( array( 'meta_key' => Account::META, 'fields' => 'ID', 'number' => -1 ) ) as $user_id ) { // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
@@ -157,15 +159,15 @@ class Lifecycle {
 		global $wpdb;
 		$taxonomies = implode( ',', array_fill( 0, count( PostTypes::TAXONOMIES ), '%s' ) );
 		foreach ( array_chunk( array_map( 'intval', $ids ), 500 ) as $chunk ) {
-			$revisions = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_type = 'revision' AND post_parent IN (" . implode( ',', $chunk ) . ')' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$revisions = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_type = 'revision' AND post_parent IN (" . implode( ',', $chunk ) . ')' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- integers only.
 			$chunk     = array_merge( $chunk, array_map( 'intval', $revisions ) );
 			// Before the rows go: clean_post_cache() needs to find the post.
 			array_map( 'clean_post_cache', $chunk );
 			$in = implode( ',', $chunk );
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- integers and constants only.
-			$wpdb->query( $wpdb->prepare( "DELETE tr FROM $wpdb->term_relationships tr JOIN $wpdb->term_taxonomy tt ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tt.taxonomy IN ($taxonomies) AND tr.object_id IN ($in)", ...PostTypes::TAXONOMIES ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
-			$wpdb->query( "DELETE FROM $wpdb->postmeta WHERE post_id IN ($in)" );
-			$wpdb->query( "DELETE FROM $wpdb->posts WHERE ID IN ($in)" );
+			$wpdb->query( $wpdb->prepare( "DELETE tr FROM $wpdb->term_relationships tr JOIN $wpdb->term_taxonomy tt ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tt.taxonomy IN ($taxonomies) AND tr.object_id IN ($in)", ...PostTypes::TAXONOMIES ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
+			$wpdb->query( "DELETE FROM $wpdb->postmeta WHERE post_id IN ($in)" ); // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter -- integers only.
+			$wpdb->query( "DELETE FROM $wpdb->posts WHERE ID IN ($in)" ); // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter -- integers only.
 			// phpcs:enable
 		}
 	}

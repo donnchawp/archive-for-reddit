@@ -96,7 +96,7 @@ final class ExportReader {
 			$stat          = $zip->statIndex( $i );
 			if ( ! $stat || $stat['size'] > self::MAX_FILE_BYTES ) {
 				$zip->close();
-				throw new \RuntimeException( "$base is larger than " . ( self::MAX_FILE_BYTES / 1048576 ) . ' MB once unzipped, so it is not a Reddit export.' );
+				throw new \RuntimeException( "$base is larger than " . ( self::MAX_FILE_BYTES / 1048576 ) . ' MB once unzipped, so it is not a Reddit export.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text, escaped where it is shown.
 			}
 			yield $base => $i;
 		}
@@ -115,12 +115,12 @@ final class ExportReader {
 	/** @return array{columns: list<string>, rows: list<array<string,string>>} keyed by lower-cased header */
 	private static function rows( string $csv ): array {
 		$csv = preg_replace( '/^\xEF\xBB\xBF/', '', $csv );
-		$h   = fopen( 'php://memory', 'r+' );
-		fwrite( $h, $csv );
+		$h   = fopen( 'php://memory', 'r+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- a memory stream for fgetcsv(), not a file.
+		fwrite( $h, $csv ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- the memory stream.
 		rewind( $h );
 		$header = fgetcsv( $h, 0, ',', '"', '' );
 		if ( ! $header ) {
-			fclose( $h );
+			fclose( $h ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- the memory stream.
 			return array( 'columns' => array(), 'rows' => array() );
 		}
 		$columns = array_map( fn( $c ) => strtolower( trim( (string) $c ) ), $header );
@@ -135,7 +135,7 @@ final class ExportReader {
 			}
 			$rows[] = $row;
 		}
-		fclose( $h );
+		fclose( $h ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- the memory stream.
 		return array( 'columns' => $columns, 'rows' => $rows );
 	}
 }

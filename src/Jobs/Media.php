@@ -16,7 +16,7 @@ class Media {
 	const MAX_BYTES = 52428800;
 	const TIMEOUT   = 30;
 	/** Imgur answers HTTP 200 with this picture for images that were deleted. */
-	const PLACEHOLDERS = array( 'https://i.imgur.com/removed.png' );
+	const PLACEHOLDERS = array( 'https://i.imgur.com/removed.png' ); // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- compared against a downloaded URL, never loaded.
 	const DEFAULT_WAIT = 60;
 	const MAX_WAIT     = 3600;
 

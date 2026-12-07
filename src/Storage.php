@@ -7,6 +7,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, and queries core has no function for; per-user results aren't worth caching.
+
 /** Bookkeeping tables. Items themselves are reddit_item posts. */
 class Storage extends BaseStorage {
 	/** 3: per-site user options and the per-site capability grant. */

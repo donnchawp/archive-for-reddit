@@ -7,6 +7,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- messages are plain text, escaped where they are shown.
+
 /** Talks to Reddit for one account: refreshes access tokens as needed and turns failures into exceptions. */
 class Client {
 	const API_HOST  = 'https://oauth.reddit.com';

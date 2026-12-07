@@ -15,9 +15,6 @@ class Archive {
 	/** In the order listings are synced. (ViewState and CsvExport::row, which run without WordPress, name them too.) */
 	const SOURCES       = array( 'upvoted', 'saved' );
 	const FILL_ATTEMPTS = 3;
-	const RECORDED_NEW   = 'new';
-	const RECORDED_MOVED = 'moved';
-	const RECORDED_SAME  = 'same';
 	/**
 	 * User option (per site, like the archive's tables) holding where the upvote-image backlog scan stopped: an
 	 * items row id, which means nothing on another site.
@@ -89,33 +86,6 @@ class Archive {
 		$row = $this->update_row( $row, $changes );
 		$this->write( $row, $use_content ? $item : null );
 		return null;
-	}
-
-	/**
-	 * For Migrate only: like record_api, but an item already listed for the source keeps the earlier of its
-	 * first-seen and sort dates and the new ones (never later), so an archive that synced before migrating ends up
-	 * with the prototype's older dates. Normal syncs use record_api, which never changes a recorded date.
-	 *
-	 * @return string RECORDED_NEW, RECORDED_MOVED (a date became earlier) or RECORDED_SAME.
-	 */
-	public function record_earlier( Item $item, string $source, string $seen_gmt, int $position, string $sort_base_gmt ): string {
-		$row = $this->record( $item, $source, $seen_gmt, $position, $sort_base_gmt );
-		if ( null === $row ) {
-			return self::RECORDED_NEW;
-		}
-		$sort    = SortDate::api_sort( $sort_base_gmt, $position );
-		$changes = array();
-		if ( $seen_gmt < $row->{"{$source}_first_seen"} ) {
-			$changes["{$source}_first_seen"] = $seen_gmt;
-		}
-		if ( null === $row->{"{$source}_sort"} || $sort < $row->{"{$source}_sort"} ) {
-			$changes["{$source}_sort"] = $sort;
-		}
-		if ( ! $changes ) {
-			return self::RECORDED_SAME;
-		}
-		$this->write( $this->update_row( $row, $changes ), null );
-		return self::RECORDED_MOVED;
 	}
 
 	/** Record an export mark. True if it created a new bare link. */
@@ -301,7 +271,7 @@ class Archive {
 
 	private static function check_source( string $source ): void {
 		if ( ! in_array( $source, self::SOURCES, true ) ) {
-			throw new \InvalidArgumentException( 'Unknown source: ' . $source );
+			throw new \InvalidArgumentException( 'Unknown source: ' . $source ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text, escaped where it is shown.
 		}
 	}
 
@@ -416,7 +386,7 @@ class Archive {
 		$post_id = $existing ? wp_update_post( wp_slash( $postarr ), true ) : wp_insert_post( wp_slash( $postarr ), true );
 		kses_init();
 		if ( is_wp_error( $post_id ) || ! $post_id ) {
-			throw new \RuntimeException( 'Could not save ' . $row->fullname . ': ' . ( is_wp_error( $post_id ) ? $post_id->get_error_message() : 'unknown error' ) );
+			throw new \RuntimeException( 'Could not save ' . $row->fullname . ': ' . ( is_wp_error( $post_id ) ? $post_id->get_error_message() : 'unknown error' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- plain text, escaped where it is shown.
 		}
 		if ( (int) $row->post_id !== $post_id ) {
 			$this->update_row( $row, array( 'post_id' => $post_id ) );

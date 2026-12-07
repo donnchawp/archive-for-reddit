@@ -19,7 +19,6 @@ Each WordPress user who may use the plugin has their own archive, and nobody els
 - PHP 8.1 or later and WordPress 6.7 or later.
 - **Pretty permalinks** (Settings > Permalinks, anything but "Plain") for the archive page at `/reddit-archive/` to open. Images and the CSV work wherever the server sends the request to WordPress. The settings page shows a notice if your site uses plain permalinks.
 - Composer, to install the dependencies from a checkout (`composer install --no-dev`). A release zip already contains them.
-- `pdo_sqlite`, only for the one-off migration command below.
 
 ## Install
 
@@ -95,21 +94,6 @@ Run it as the web-server user (for example `www-data`), not root, so the files i
 - **Deleting a WordPress user deletes their archive** (items, bookkeeping, images and their Reddit login), whatever the "attribute content to" choice. Items are never handed to someone else.
 - **Multisite:** the archive and the import queue are per site. Removing a user from a site deletes their archive, import queue and import progress on that site only. The Reddit login is per user across the network and ends only when the user is deleted. Uninstalling with "delete every archive" on, on any site, removes everyone's Reddit logins across the network. Super administrators are not specially handled: treat anyone with database or filesystem access as able to read archives.
 
-## Migrating from the Python prototype
-
-If you used the prototype that kept `archive.db` and a `media/` folder:
-
-```
-wp archive-for-reddit migrate-python <data_dir> --user=<id|login>
-```
-
-It copies items with their first-seen dates and order, archived text and downloaded images into that user's archive. It needs `pdo_sqlite`.
-
-- It opens `archive.db` read-only, but a database in WAL mode creates `-wal` and `-shm` files next to it. If the folder is read-only, copy the data folder somewhere writable and migrate the copy.
-- Dates only ever move earlier: an item the plugin already synced takes the prototype's first-seen and sort dates when those are earlier, and is otherwise left alone.
-- It is safe to run again. A second run adds nothing, except images an earlier run could not copy.
-- Stop the old tool's scheduled sync afterwards so the two do not run side by side.
-
 ## Running in Docker (official wordpress image)
 
 The commands below are examples. They assume the image's environment-variable `wp-config.php`; they break with `*_FILE` secrets or a custom `wp-config.php`.
@@ -124,8 +108,6 @@ The commands below are examples. They assume the image's environment-variable `w
   ```
 
 - **Real cron.** A line in the host's crontab that runs that same command (including `--user 33:33`) with `run` in place of `status` takes the place of the cron line above. Without it, WP-Cron only fires when someone visits the site: slower, but it still finishes.
-- **Migration.** Copy the old tool's `data/` folder into a volume the container can see, readable by uid 33 (and writable, if the database is in WAL mode), and give that path to `migrate-python`.
-- **pdo_sqlite.** The PHP images include it. If it is missing, `migrate-python` says so.
 - **PHP version.** Check it under Tools > Site Health > Info > Server.
 
 ## Deactivating and uninstalling

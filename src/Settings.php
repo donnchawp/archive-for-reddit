@@ -233,7 +233,7 @@ class Settings {
 	}
 
 	private static function post( string $key ): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- guard() ran first.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- guard() ran first; each handler validates its value (pattern, OAuth::parse_redirect, or only whether it is empty).
 		return isset( $_POST[ $key ] ) && is_string( $_POST[ $key ] ) ? trim( wp_unslash( $_POST[ $key ] ) ) : '';
 	}
 

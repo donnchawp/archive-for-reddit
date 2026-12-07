@@ -8,6 +8,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, and queries core has no function for; per-user results aren't worth caching.
+
 /**
  * Imports a Reddit data export as bare links, a batch at a time so a big one survives short runs.
  * Safe to call again with the same zip: progress is kept, and the zip's hash is recorded (and the zip
@@ -102,13 +104,13 @@ class Import {
 
 	public static function imported( int $user_id, string $hash ): bool {
 		global $wpdb;
-		return (bool) $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM ' . Storage::table( 'imports' ) . ' WHERE user_id = %d AND hash = %s', $user_id, $hash ) );
+		return (bool) $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM ' . Storage::table( 'imports' ) . ' WHERE user_id = %d AND hash = %s', $user_id, $hash ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- table names come from Storage::table(): the prefix and a constant.
 	}
 
 	/** @return ?array{read:int,new:int,already:int,skipped:array<string,int>,warnings:list<string>,at:string} */
 	public static function last_summary( int $user_id ): ?array {
 		global $wpdb;
-		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT summary, imported_at FROM ' . Storage::table( 'imports' ) . ' WHERE user_id = %d ORDER BY imported_at DESC LIMIT 1', $user_id ) );
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT summary, imported_at FROM ' . Storage::table( 'imports' ) . ' WHERE user_id = %d ORDER BY imported_at DESC LIMIT 1', $user_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- table names come from Storage::table(): the prefix and a constant.
 		if ( ! $row ) {
 			return null;
 		}

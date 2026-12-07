@@ -2,7 +2,7 @@
 namespace ArchiveForReddit;
 
 final class Images {
-	const HOSTS = array( 'i.redd.it', 'i.imgur.com' );
+	const HOSTS = array( 'i.redd.it', 'i.imgur.com' ); // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- hosts images are downloaded from, not assets loaded from them.
 	/**
 	 * The image types the archive keeps, by extension: what a file with that extension must really be. The only
 	 * types downloaded, copied or served (an SVG can carry script).
@@ -27,8 +27,8 @@ final class Images {
 			return self::from_metadata( $raw );
 		}
 		$url  = (string) ( $raw['url'] ?? '' );
-		$host = parse_url( $url, PHP_URL_HOST );
-		$ext  = strtolower( pathinfo( (string) parse_url( $url, PHP_URL_PATH ), PATHINFO_EXTENSION ) );
+		$host = parse_url( $url, PHP_URL_HOST ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- PHP 8.1+, and unit tests run this without WordPress.
+		$ext  = strtolower( pathinfo( (string) parse_url( $url, PHP_URL_PATH ), PATHINFO_EXTENSION ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- as above.
 		if ( is_string( $host ) && in_array( strtolower( $host ), self::HOSTS, true ) && isset( self::TYPES[ $ext ] ) ) {
 			return array( $url );
 		}

@@ -308,7 +308,7 @@ check(
 );
 
 // Under WP-CLI, --user is WP-CLI's own global option: it logs that user in and never reaches the
-// command's arguments (`wp archive-for-reddit migrate-python <dir> --user=x` said "--user is required").
+// command's arguments (`wp archive-for-reddit import <zip> --user=x` said "--user is required").
 $w_user = afr_runner_user( false );
 $w_zip  = afr_export_zip();
 rename( $w_zip, $w_zip . '.zip' );

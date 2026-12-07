@@ -6,6 +6,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- included inside a function: these are locals.
 $afr_post_url = admin_url( 'admin-post.php' );
 $afr_redirect = '' !== $account->redirect_uri ? $account->redirect_uri : $callback_url;
 $afr_client   = $account->client_id;

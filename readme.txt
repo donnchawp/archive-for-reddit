@@ -49,10 +49,6 @@ Only for full content and syncing. Without one you can import your export and ke
 
 In `wp-content/uploads/archive-for-reddit/<user>/`, not in the media library. The plugin serves them to their owner only.
 
-= Can I move my archive from the Python prototype? =
-
-Yes: `wp archive-for-reddit migrate-python <data_dir> --user=<id|login>`. It reads the prototype's `archive.db` read-only (a WAL database creates `-wal` and `-shm` files beside it, so copy the folder somewhere writable if needed), moves dates only earlier, and is safe to run again. Stop the old tool's scheduled sync afterwards.
-
 = What happens when I deactivate or uninstall? =
 
 Deactivating keeps everything. Uninstalling keeps archives too, unless "Delete every archive, image and Reddit login when the plugin is uninstalled" is ticked under Site settings.

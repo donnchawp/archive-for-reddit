@@ -12,6 +12,8 @@ use ArchiveForReddit\Query;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- included inside a function: these are locals.
 $afr_groups = array(
 	'source' => __( 'Source', 'archive-for-reddit' ),
 	'kind'   => __( 'Type', 'archive-for-reddit' ),

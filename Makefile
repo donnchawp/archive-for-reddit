@@ -2,6 +2,7 @@
 -include Makefile.local
 
 PLAYGROUND := npx --yes @wp-playground/cli@3.1.57
+PLUGIN_CHECK_VERSION := 2.2.0
 # Dotfiles (.git, .github in dependencies…), tests and build files stay behind: Plugin Check rejects hidden files.
 RSYNC      := rsync -av --delete --exclude '.*' --exclude tests --exclude docs --exclude Makefile --exclude Makefile.local --exclude dist
 
@@ -9,7 +10,7 @@ RSYNC      := rsync -av --delete --exclude '.*' --exclude tests --exclude docs -
 # fails if the run failed, wrote no results ($(2) didn't finish) or has a FAIL line.
 playground_result = { if test -s "$(1)/result.txt"; then cat "$(1)/result.txt"; else echo "No results: $(2) didn't finish"; false; fi && ! grep -q '^FAIL' "$(1)/result.txt" && { test $$status -eq 0 || { echo "Playground exited with $$status"; false; }; }; }
 
-.PHONY: help test smoke smoke-min demo check deploy deploy-dry deploy-dest dist
+.PHONY: help test smoke smoke-min demo check plugin-check deploy deploy-dry deploy-dest dist
 
 help: ## List targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -45,6 +46,9 @@ demo: vendor/autoload.php ## Serve a throwaway site with ~60 demo items, logged 
 		--mount=$(CURDIR)/tests/demo:/demo
 
 check: test smoke ## Unit tests, then smoke
+
+plugin-check: ## Plugin Check's PHPCS sniffs over the shipped files (downloads Plugin Check once)
+	@tests/plugin-check.sh $(PLUGIN_CHECK_VERSION)
 
 deploy: deploy-dest ## Copy the working tree to DEPLOY_DEST (runtime deps only)
 	composer install --no-dev

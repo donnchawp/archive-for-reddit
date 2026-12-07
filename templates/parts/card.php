@@ -7,6 +7,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- included inside a function: these are locals.
 $afr_long = mb_strlen( $item->body ) > 320 || substr_count( $item->body, "\n" ) >= 4;
 $afr_tomb = in_array( $item->body, array( '[deleted]', '[removed]' ), true );
 ?>

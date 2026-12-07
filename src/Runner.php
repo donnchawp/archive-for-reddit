@@ -8,6 +8,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own tables, and queries core has no function for; per-user results aren't worth caching.
+
 /**
  * Runs one user's jobs in order (import, sync, fill, media) within a time budget, from cron or WP-CLI.
  * Cron events are per user: `afr_run` with [ $user_id ], an hourly one plus single follow-ups.
@@ -88,7 +90,7 @@ class Runner {
 	private static function run_locked( int $user_id, int $budget_seconds, bool $follow_up ): JobResult {
 		// Room for the budget and the slack the lock allows. Where PHP sets no limit (the CLI), none is imposed.
 		if ( 0 !== (int) ini_get( 'max_execution_time' ) && function_exists( 'set_time_limit' ) ) {
-			set_time_limit( $budget_seconds + self::LOCK_SLACK );
+			set_time_limit( $budget_seconds + self::LOCK_SLACK ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- a run gets the time budget it was given.
 		}
 		$deadline = microtime( true ) + $budget_seconds;
 		$now_gmt  = gmdate( 'Y-m-d H:i:s' );
@@ -192,7 +194,7 @@ class Runner {
 	/** @return list<int> Users with the capability who have an account, an archive or a queue. */
 	public static function candidates(): array {
 		global $wpdb;
-		$ids = $wpdb->get_col( 'SELECT DISTINCT user_id FROM ' . Storage::table( 'items' ) . ' UNION SELECT DISTINCT user_id FROM ' . Storage::table( 'media' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table names only.
+		$ids = $wpdb->get_col( 'SELECT DISTINCT user_id FROM ' . Storage::table( 'items' ) . ' UNION SELECT DISTINCT user_id FROM ' . Storage::table( 'media' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- table names only.
 		// The login is network-wide user meta; the import queue is this site's user option.
 		foreach ( array( Account::META, $wpdb->get_blog_prefix() . Import::PENDING_META ) as $key ) {
 			$ids = array_merge( $ids, get_users( array( 'meta_key' => $key, 'fields' => 'ID', 'number' => -1 ) ) ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
