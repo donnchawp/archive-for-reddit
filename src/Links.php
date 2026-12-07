@@ -7,7 +7,7 @@ final class Links {
 		if ( 'post' !== $kind ) {
 			return null;
 		}
-		$parts = parse_url( $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- PHP 8.1+, and unit tests run this without WordPress.
+		$parts = wp_parse_url( $url );
 		if ( ! $parts || ! in_array( strtolower( $parts['scheme'] ?? '' ), array( 'http', 'https' ), true ) || empty( $parts['host'] ) ) {
 			return null;
 		}
@@ -22,7 +22,7 @@ final class Links {
 
 	/** Subreddit and title as far as the permalink shows them (comments share the parent post's slug). */
 	public static function from_permalink( string $permalink, string $kind ): array {
-		$segments = explode( '/', trim( (string) parse_url( $permalink, PHP_URL_PATH ), '/' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- as above.
+		$segments = explode( '/', trim( (string) wp_parse_url( $permalink, PHP_URL_PATH ), '/' ) );
 		$subreddit = '';
 		if ( in_array( $segments[0] ?? '', array( 'r' ), true ) ) {
 			$subreddit = $segments[1] ?? '';

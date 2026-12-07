@@ -90,7 +90,7 @@ class Lifecycle {
 		}
 		$user_id  = (int) $post->post_author;
 		$items    = Storage::table( 'items' );
-		$fullname = $wpdb->get_var( $wpdb->prepare( "SELECT fullname FROM $items WHERE user_id = %d AND post_id = %d", $user_id, $post_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- table names come from Storage::table(): the prefix and a constant.
+		$fullname = $wpdb->get_var( $wpdb->prepare( 'SELECT fullname FROM %i WHERE user_id = %d AND post_id = %d', $items, $user_id, $post_id ) );
 		if ( null === $fullname ) {
 			return;
 		}
@@ -130,7 +130,7 @@ class Lifecycle {
 		}
 
 		foreach ( self::TABLES as $table ) {
-			$wpdb->query( 'DROP TABLE IF EXISTS ' . Storage::table( $table ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.SchemaChange -- uninstall drops the plugin's own tables.
+			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', Storage::table( $table ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- uninstall drops the plugin's own tables.
 		}
 		self::delete_dir( MediaQueue::root() );
 		foreach ( get_users( array( 'meta_key' => Account::META, 'fields' => 'ID', 'number' => -1 ) ) as $user_id ) { // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key

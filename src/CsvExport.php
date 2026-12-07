@@ -86,7 +86,7 @@ class CsvExport {
 		$after = 0;
 		$count = 0;
 		while ( true ) {
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, fullname, post_id, upvoted_first_seen, saved_first_seen, upvoted_exported, saved_exported FROM $items WHERE user_id = %d AND id > %d ORDER BY id LIMIT %d", $user_id, $after, self::BATCH ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- table names come from Storage::table(): the prefix and a constant.
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, fullname, post_id, upvoted_first_seen, saved_first_seen, upvoted_exported, saved_exported FROM %i WHERE user_id = %d AND id > %d ORDER BY id LIMIT %d', $items, $user_id, $after, self::BATCH ) );
 			if ( ! $rows ) {
 				break;
 			}

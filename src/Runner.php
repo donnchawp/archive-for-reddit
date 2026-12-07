@@ -194,7 +194,7 @@ class Runner {
 	/** @return list<int> Users with the capability who have an account, an archive or a queue. */
 	public static function candidates(): array {
 		global $wpdb;
-		$ids = $wpdb->get_col( 'SELECT DISTINCT user_id FROM ' . Storage::table( 'items' ) . ' UNION SELECT DISTINCT user_id FROM ' . Storage::table( 'media' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- table names only.
+		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT user_id FROM %i UNION SELECT DISTINCT user_id FROM %i', Storage::table( 'items' ), Storage::table( 'media' ) ) );
 		// The login is network-wide user meta; the import queue is this site's user option.
 		foreach ( array( Account::META, $wpdb->get_blog_prefix() . Import::PENDING_META ) as $key ) {
 			$ids = array_merge( $ids, get_users( array( 'meta_key' => $key, 'fields' => 'ID', 'number' => -1 ) ) ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
