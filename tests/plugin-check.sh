@@ -5,6 +5,7 @@
 # Usage: tests/plugin-check.sh <plugin-check version>
 set -eu
 version=$1
+cd "$(dirname "$0")/.."
 cache=.cache/plugin-check-$version
 pc=$cache/plugin-check
 if [ ! -f "$pc/vendor/bin/phpcs" ]; then
@@ -17,7 +18,8 @@ pc=$(cd "$pc" && pwd)
 # The checks Plugin Check runs through PHPCS, each with the sniffs it names (includes/Checker/Checks), and the
 # prefixes and text domain it would find for this plugin.
 sniffs=WordPress.Security.EscapeOutput,PluginCheck.Security.VerifyNonce,WordPress.Security.SafeRedirect,PluginCheck.Security.DirectDB,WordPress.WP.I18n,WordPress.DB.DirectDatabaseQuery,PluginCheck.CodeAnalysis.EnqueuedResourceOffloading,PluginCheck.CodeAnalysis.Offloading,PluginCheck.CodeAnalysis.WriteFile,PluginCheck.CodeAnalysis.PHPErrorReporting,PluginCheck.CodeAnalysis.Localhost,WordPress.NamingConventions.PrefixAllGlobals,PluginCheck.CodeAnalysis.SettingSanitization,WordPress.WP.EnqueuedResourceParameters,WordPress.WP.EnqueuedResources,WordPress.DB.SlowDBQuery,WordPressVIPMinimum.Performance.WPQueryParams
-ignore='*/tests/*,*/vendor/*,*/dist/*,*/.cache/*'
+# Mirrors what make dist drops: hidden paths (.cache included), tests and docs. vendor and dist aren't ours to check.
+ignore='*/\.*,*/tests/*,*/docs/*,*/vendor/*,*/dist/*'
 status=0
 php "$pc/vendor/bin/phpcs" -q --extensions=php --standard=WordPress,PluginCheck,WordPressVIPMinimum --sniffs="$sniffs" \
 	--runtime-set prefixes archive_for_reddit,ArchiveForReddit --runtime-set text_domain archive-for-reddit --ignore="$ignore" . || status=1

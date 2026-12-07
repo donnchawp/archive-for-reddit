@@ -278,7 +278,8 @@ $queued = afr_runner_user( false );
 ( new MediaQueue( $queued ) )->add( 't3_queued', [ 'https://i.redd.it/queued.jpg' ] );
 Plugin::deactivate();
 Plugin::activate();
-check( 'reactivating the plugin also restores the run of a user whose only work is queued images', [] !== afr_events( $queued ), afr_events( $queued ) );
+$restored = array_values( array_filter( afr_events( $queued ), fn( $e ) => Runner::SCHEDULE === $e['schedule'] ) );
+check( 'reactivating the plugin also restores the hourly run of a user whose only work is queued images', 1 === count( $restored ), afr_events( $queued ) );
 
 // the CLI
 $cli = new ArchiveForReddit\Cli();
