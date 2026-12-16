@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "507a74e6f70ebd2360abaadca651886b",
+    "content-hash": "212e7aea02dbe0875e6da13a003e5d0b",
     "packages": [
         {
             "name": "akirk/wp-app",
-            "version": "v1.9.2",
+            "version": "v2.6.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/akirk/wp-app.git",
-                "reference": "ed37c8e1d2cc4d6bd3b17dc39a04e681aff75ebb"
+                "reference": "03f36a6b21aa5d35f0228a5edf5367d612c6adb8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/akirk/wp-app/zipball/ed37c8e1d2cc4d6bd3b17dc39a04e681aff75ebb",
-                "reference": "ed37c8e1d2cc4d6bd3b17dc39a04e681aff75ebb",
+                "url": "https://api.github.com/repos/akirk/wp-app/zipball/03f36a6b21aa5d35f0228a5edf5367d612c6adb8",
+                "reference": "03f36a6b21aa5d35f0228a5edf5367d612c6adb8",
                 "shasum": ""
             },
             "require": {
@@ -31,12 +31,16 @@
             "type": "library",
             "autoload": {
                 "files": [
+                    "src/bootstrap.php",
                     "src/class-openstation.php",
                     "src/class-registry.php",
                     "src/class-settings.php",
+                    "src/class-reporting.php",
+                    "src/class-reporting-profile.php",
                     "src/class-pwa.php",
                     "src/class-router.php",
                     "src/class-masterbar.php",
+                    "src/class-themes.php",
                     "src/class-wpapp.php",
                     "src/class-client-encrypted-fields.php",
                     "src/BaseStorage.php",
@@ -57,10 +61,10 @@
             "description": "A framework to build frontend apps on WordPress with routing, admin bar integration, and theme isolation",
             "support": {
                 "issues": "https://github.com/akirk/wp-app/issues",
-                "source": "https://github.com/akirk/wp-app/tree/v1.9.2"
+                "source": "https://github.com/akirk/wp-app/tree/v2.6.0"
             },
-            "time": "2026-09-18T08:17:59+00:00",
-            "published-time": "2026-09-18T08:19:09+00:00"
+            "time": "2026-12-14T13:54:26+00:00",
+            "published-time": "2026-12-14T13:54:31+00:00"
         }
     ],
     "packages-dev": [],
